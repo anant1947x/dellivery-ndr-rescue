@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { begin, receive, tick, operator, flush } from "../agent/flow.js";
+import { brands } from "../agent/brands.js";
 const now = Date.parse("2026-12-24T08:00:00Z");
 function setup(reason_code = "CUSTOMER_NOT_REACHABLE", brand = "Demo") {
   const ops = [],
@@ -96,8 +97,12 @@ test("a single reminder followed by desk assignment, no auto reply during takeov
   assert.equal(ops.length, 0);
   assert.equal(operator(c, "send", "Free delivery for you", now), false);
 });
-test("brand restrictions hand off sensitive changes", async () => {
-  const { c, send } = setup("COD_NOT_READY", "Manual Pay Demo");
+test("brand restrictions hand off sensitive changes", async (t) => {
+  brands["Restricted test brand"] = {
+    actions: ["reattempt", "address_update", "rto"],
+  };
+  t.after(() => delete brands["Restricted test brand"]);
+  const { c, send } = setup("COD_NOT_READY", "Restricted test brand");
   await send("send a UPI link");
   assert.equal(c.status, "human");
 });
