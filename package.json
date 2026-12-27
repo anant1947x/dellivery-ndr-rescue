@@ -11,11 +11,16 @@
     "start": "node --env-file-if-exists=.env server/main.js",
     "dev": "npm run build && npm start",
     "test": "node --test test/*.test.js",
+    "voice:check": "node --env-file-if-exists=.env server/voice-ops.js check",
+    "voice:call": "node --env-file-if-exists=.env server/voice-ops.js call",
     "eval": "node scripts/eval.js",
     "smoke": "node scripts/smoke.js"
   },
   "dependencies": {
+    "@azure/communication-call-automation": "^1.6.0",
+    "@azure/identity": "^4.14.1",
     "express": "^5.3.0",
+    "jose": "^6.3.1",
     "twilio": "^6.4.1"
   },
   "devDependencies": {

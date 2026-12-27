@@ -81,7 +81,15 @@ function detail(c) {
 }
 export function createApp(
   service,
-  { enableEval = false, key, queue, opsToken, cost = 0.6 } = {},
+  {
+    enableEval = false,
+    key,
+    queue,
+    opsToken,
+    pilotToken,
+    pilotTo,
+    cost = 0.6,
+  } = {},
 ) {
   if (key && !opsToken) throw Error("OPS_TOKEN required for live desk");
   const app = express();
@@ -111,8 +119,37 @@ export function createApp(
     if (req.path.startsWith("/api/")) res.set("Cache-Control", "no-store");
     next();
   });
-  app.use(express.json({ limit: "8kb" }));
+  app.use(
+    express.json({
+      limit: "8kb",
+      type: [
+        "application/json",
+        "application/cloudevents+json",
+        "application/cloudevents-batch+json",
+      ],
+    }),
+  );
   registerPhone(app, service);
+  if (
+    queue &&
+    service.phone?.name === "azure" &&
+    pilotToken?.length >= 32 &&
+    service.phone.allowed(pilotTo)
+  ) {
+    app.post("/api/voice/pilot", async (req, res) => {
+      if (!safeEqual(req.get("Authorization") || "", "Bearer " + pilotToken))
+        throw new TmsError(403);
+      const id = req.body?.conversation_id;
+      if (
+        typeof id !== "string" ||
+        !/^[a-f0-9-]{36}$/.test(id) ||
+        Object.keys(req.body).length !== 1
+      )
+        throw new TmsError(400);
+      const state = await service.pilot(id, pilotTo, queue.tenant);
+      res.status(202).json({ state });
+    });
+  }
   app.get("/health", (_, res) => res.json({ ok: true }));
   if (enableEval) {
     app.post("/api/eval/conversations", async (req, res) => {

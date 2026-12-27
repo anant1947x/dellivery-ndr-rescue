@@ -2,15 +2,14 @@ import twilio from "twilio";
 import express from "express";
 import { voiceView, inCall } from "../agent/voice.js";
 
-export function normalizeNumber(value) {
-  const digits = String(value || "").replace(/[\s()-]/g, "");
-  if (/^[6-9]\d{9}$/.test(digits)) return "+91" + digits;
-  return /^\+[1-9]\d{7,14}$/.test(digits) ? digits : null;
-}
-
+import { normalizeNumber } from "./numbers.js";
+import { azureProvider, registerAzure } from "./azure-voice.js";
 // No number or callback address is ever taken from a public HTTP request.
 export function phoneProvider(env, client) {
   if (env.VOICE_ENABLED !== "true") return null;
+  if (env.VOICE_PROVIDER === "azure") return azureProvider(env, client);
+  if (env.VOICE_PROVIDER && env.VOICE_PROVIDER !== "twilio")
+    throw Error("Unsupported voice provider");
   const {
     TWILIO_ACCOUNT_SID: sid,
     TWILIO_AUTH_TOKEN: secret,
@@ -39,6 +38,7 @@ export function phoneProvider(env, client) {
   const url = (c, step) =>
     base + "/api/voice/twilio/" + c.id + "/" + c.voice.id + "/" + step;
   return {
+    name: "twilio",
     allowed: (n) => allowed.has(normalizeNumber(n)),
     validate: (req) =>
       req.body?.AccountSid === sid &&
@@ -100,6 +100,7 @@ export function phoneProvider(env, client) {
 export function registerPhone(app, service) {
   const provider = service.phone;
   if (!provider) return;
+  if (provider.name === "azure") return registerAzure(app, service);
   app.post(
     "/api/voice/twilio/:id/:leg/:step",
     express.urlencoded({ extended: false, limit: "8kb" }),

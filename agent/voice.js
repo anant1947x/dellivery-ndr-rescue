@@ -101,6 +101,7 @@ export function finish(c, now, state, closing, assign = false) {
   if (!inCall(c)) return;
   Object.assign(c.voice, { state, closing, ended: now, deadline: null });
   delete c.voice.proposal;
+  delete c.destination;
   if (assign && c.status === "active") {
     c.status = "human";
     c.decision = "no_reply";

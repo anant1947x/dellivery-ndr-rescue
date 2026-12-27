@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import {
   randomBytes,
+  createHmac,
   createCipheriv,
   createDecipheriv,
   createHash,
@@ -36,9 +37,23 @@ export class Store {
    CREATE INDEX IF NOT EXISTS by_scope ON cases(scope,updated);
    CREATE INDEX IF NOT EXISTS by_contact ON cases(contact,suppressed);
    CREATE INDEX IF NOT EXISTS by_due ON cases(due);
+   CREATE TABLE IF NOT EXISTS phone_routes (
+     route TEXT PRIMARY KEY, lastAttempt INTEGER NOT NULL, blocked INTEGER DEFAULT 0
+   );
   `);
     this.upsert = this.db.prepare(`INSERT INTO cases VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET suppressed=excluded.suppressed, due=excluded.due, updated=excluded.updated,payload=excluded.payload`);
+  }
+  reserveNumber(number, now) {
+    const route = createHmac("sha256", this.key).update(number).digest("hex");
+    const reserved = this.db
+      .prepare(
+        `INSERT INTO phone_routes(route,lastAttempt) VALUES (?,?)
+      ON CONFLICT(route) DO UPDATE SET lastAttempt=excluded.lastAttempt
+      WHERE blocked=0 AND lastAttempt<=?`,
+      )
+      .run(route, now, now - 86400000);
+    return reserved.changes ? route : null;
   }
   encode(c) {
     const iv = randomBytes(12),
@@ -102,6 +117,10 @@ export class Store {
       .all(now);
   }
   save(c, due) {
+    if (c.voice?.route && c.suppressed)
+      this.db
+        .prepare("UPDATE phone_routes SET blocked=1 WHERE route=?")
+        .run(c.voice.route);
     this.upsert.run(
       c.id,
       c.scope,

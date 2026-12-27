@@ -8,7 +8,7 @@ import {
   record,
 } from "../agent/flow.js";
 import { inCall, eligible, makeCall, finish, respond } from "../agent/voice.js";
-import { normalizeNumber } from "./phone.js";
+import { normalizeNumber } from "./numbers.js";
 import { randomUUID } from "node:crypto";
 
 export function contactId(scope, event) {
@@ -48,15 +48,22 @@ export class Service {
     }
   }
   save = (c) => {
-    const due = c.pending
-      ? c.pending.retryAt
-      : inCall(c)
-        ? c.voice.deadline
-        : c.status === "active" && !c.responded && !c.voice
-          ? c.reminded
-            ? c.reminded + this.handoff
-            : c.created + this.reminder
-          : null;
+    if (
+      !inCall(c) &&
+      (c.responded || c.suppressed || c.status !== "active" || c.voice)
+    )
+      delete c.destination;
+    const due =
+      c.voice?.hangAt ??
+      (c.pending
+        ? c.pending.retryAt
+        : inCall(c)
+          ? c.voice.deadline
+          : c.status === "active" && !c.responded && !c.voice
+            ? c.reminded
+              ? c.reminded + this.handoff
+              : c.created + this.reminder
+            : null);
     this.store.save(c, due);
     this.versions.set(c.scope, randomUUID());
   };
@@ -88,31 +95,53 @@ export class Service {
   }
   transport(c) {
     if (c.key) return this.client(c.key);
-    if (c.scope === "live:phone-test")
-      return {
-        id: "call-check",
-        write: async () => {
-          throw new TmsError(422);
-        },
-      };
     throw new TmsError(409);
   }
+  async pilot(id, number, tenant) {
+    const initial = this.store.get(id);
+    if (!initial?.scope.startsWith("desk:" + tenant + ":") || !initial.key)
+      throw new TmsError(404);
+    if (this.phone?.name !== "azure" || !this.phone.allowed(number))
+      throw new TmsError(403);
+    return this.lock(initial.contact, async () => {
+      const c = this.store.get(id);
+      if (!eligible(c, true) || this.store.silenced(c.contact))
+        throw new TmsError(409);
+      c.destination = normalizeNumber(number);
+      await this.launch(c, this.clock(), "phone", true);
+      this.save(c);
+      if (!c.voice?.sid) throw new TmsError(c.voice ? 503 : 409);
+      return c.voice.state;
+    });
+  }
   async launch(c, now, channel, manual = false) {
+    let route;
+    if (!eligible(c, manual)) throw new TmsError(409);
     if (channel === "phone") {
-      const since = now - 86400000;
-      if (
-        this.store
-          .related(c, since)
-          .some((x) => x.voice?.channel === "phone" && x.voice.started >= since)
-      ) {
+      if (!this.phone?.allowed(c.destination)) throw new TmsError(403);
+      route = this.store.reserveNumber(c.destination, now);
+      if (!route) {
         c.status = "human";
         delete c.destination;
-        record(c, "Another call within 24 hours · assigned to desk", now);
+        record(
+          c,
+          "Phone contact blocked or called within 24 hours · assigned to desk",
+          now,
+        );
         this.save(c);
         return;
       }
     }
     if (!makeCall(c, now, channel, manual)) throw new TmsError(409);
+    if (channel === "phone") {
+      Object.assign(c.voice, {
+        route,
+        provider: this.phone.name,
+        pilot: manual,
+      });
+      if (this.phone.name === "azure")
+        record(c, "Azure Call Automation · Teams Phone", now);
+    }
     // Persist before the provider call. An ambiguous dial result must never redial.
     this.save(c);
     if (channel === "phone") {
@@ -121,7 +150,7 @@ export class Service {
       } catch {
         finish(c, now, "provider unverified", "desk", true);
       } finally {
-        delete c.destination;
+        if (this.phone.name !== "azure" || !inCall(c)) delete c.destination;
       }
     }
   }
@@ -154,11 +183,34 @@ export class Service {
     if (!first || first.voice?.channel !== "phone") return null;
     return this.lock(first.contact, async () => {
       const c = this.store.get(id);
+      const v = c.voice;
       if (
-        !inCall(c) ||
-        c.voice.id !== leg ||
-        c.voice.sid !== sid ||
-        this.store.silenced(c.contact)
+        !v ||
+        v.id !== leg ||
+        v.sid !== sid ||
+        (v.provider && v.provider !== this.phone?.name)
+      )
+        return null;
+      if (v.hangAt && (input === "hangup" || input === "end")) {
+        if (input === "hangup") {
+          // Keep the scheduled termination if the first request failed.
+          try {
+            await this.phone.cancel(sid);
+          } catch {
+            return c;
+          }
+        }
+        delete v.hangAt;
+        this.save(c);
+        return c;
+      }
+      if (!inCall(c) || input === "hangup" || this.store.silenced(c.contact))
+        return null;
+      if (
+        this.phone?.prompt &&
+        ((input === "answer" && v.state !== "ringing") ||
+          (typeof input === "object" &&
+            (v.state !== "connected" || input.seq !== v.seq)))
       )
         return null;
       const now = this.clock();
@@ -179,6 +231,19 @@ export class Service {
           onStop: this.stopRelated,
           api: this.transport(c),
         });
+      if (this.phone?.prompt && input !== "end") {
+        if (!inCall(c)) v.hangAt = this.clock() + 15000;
+        this.save(c);
+        try {
+          await this.phone.prompt(c);
+        } catch {
+          if (inCall(c))
+            finish(c, this.clock(), "voice prompt failed", "desk", true);
+          record(c, "Azure media unavailable", this.clock());
+          await this.phone.cancel(sid).catch(() => {});
+          delete v.hangAt;
+        }
+      }
       this.save(c);
       return c;
     });
@@ -240,6 +305,11 @@ export class Service {
       ) {
         tick(c, now, 0, this.handoff);
       } else if (op === "worker") {
+        if (c.voice?.hangAt && c.voice.hangAt <= now) {
+          if (c.voice.provider === this.phone?.name)
+            await this.phone.cancel(c.voice.sid).catch(() => {});
+          delete c.voice.hangAt;
+        }
         if (
           c.pending &&
           (!c.suppressed || c.pending.action === "opt_out") &&
@@ -279,8 +349,7 @@ export class Service {
     try {
       for (const { id } of this.store.due(this.clock())) {
         const c = this.store.get(id);
-        if (c && (c.key || c.scope === "live:phone-test"))
-          await this.change(c.scope, id, "worker");
+        if (c?.key) await this.change(c.scope, id, "worker");
       }
     } finally {
       this.working = false;

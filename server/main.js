@@ -1,5 +1,4 @@
 import { phoneProvider } from "./phone.js";
-import { tick } from "../agent/flow.js";
 import { DispatchQueue } from "./queue.js";
 import { Store } from "./store.js";
 import { Service } from "./service.js";
@@ -22,6 +21,8 @@ if (queue) {
 }
 const app = createApp(service, {
   queue,
+  pilotToken: env.VOICE_PILOT_TOKEN,
+  pilotTo: env.VOICE_TEST_TO,
   enableEval: env.ENABLE_EVAL === "true",
   key,
   opsToken: env.OPS_TOKEN,
@@ -37,34 +38,6 @@ setInterval(
   5000,
 ).unref();
 setInterval(() => store.prune(Date.now()), 3600000).unref();
-// A one-shot smoke call is possible only through private server configuration.
-if (
-  env.VOICE_TEST_RUN &&
-  env.VOICE_TEST_TO &&
-  service.phone?.allowed(env.VOICE_TEST_TO)
-) {
-  const fixture = {
-    reason_code: "COD_NOT_READY",
-    brand: "Relay",
-    customer: { preferred_language: "en" },
-    awb: "VOICE-CHECK",
-  };
-  fixture.customer.phone = env.VOICE_TEST_TO;
-  fixture.ndr_id = "smoke-" + env.VOICE_TEST_RUN;
-  try {
-    const c = service.open("live:phone-test", fixture);
-    if (!c.voice && !c.reminded)
-      await service.lock(c.contact, async () => {
-        tick(c, Date.now(), 0, 0);
-        await service.launch(c, Date.now(), "phone");
-        service.save(c);
-      });
-  } catch (e) {
-    // A previous opt-out blocks the test even under a new run ID.
-    if (e.status !== 410) throw e;
-    console.warn("Skipped voice test for an opted-out contact");
-  }
-}
 if (key) {
   service.poll(key);
   setInterval(() => service.poll(key), 180000).unref();
