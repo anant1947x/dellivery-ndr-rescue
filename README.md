@@ -3,7 +3,7 @@
 [![CI](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/ci.yml/badge.svg)](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/ci.yml)
 [![Hosted acceptance](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/hosted.yml/badge.svg)](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/hosted.yml)
 
-**Live on Azure** · [https://relay-ndr.52-172-238-6.sslip.io/](https://relay-ndr.52-172-238-6.sslip.io/)
+**Live on Azure** · [https://relay-ndr.centralindia.cloudapp.azure.com/](https://relay-ndr.centralindia.cloudapp.azure.com/)
 
 [Three-minute walkthrough](docs/walkthrough.md) · [Screenshots](#screenshots) · [Evaluator API](#evaluator) · [Discovery](docs/discovery.md) · [Verification](docs/verification.md) · [Operations](docs/operations.md)
 
@@ -33,7 +33,7 @@ These screenshots come from the Azure deployment using synthetic orders in the h
 
 ## Work a shipment
 
-The [public desk](https://relay-ndr.52-172-238-6.sslip.io/) connects directly to the [Dellivery TMS sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). The sandbox contains synthetic orders. Confirmations, PIN checks and opt-outs use the hosted API. Each browser gets a separate set of open NDRs, with up to one per failure reason to start. Metrics come from that browser’s cases. The header shows how many unassigned shipments remain across the tenant.
+The [public desk](https://relay-ndr.centralindia.cloudapp.azure.com/) connects directly to the [Dellivery TMS sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). The sandbox contains synthetic orders. Confirmations, PIN checks and opt-outs use the hosted API. Each browser gets a separate set of open NDRs, with up to one per failure reason to start. Metrics come from that browser’s cases. The header shows how many unassigned shipments remain across the tenant.
 
 1. Choose **Next shipment → Unreachable → Open shipment**. In **Shipment details**, select **Check TMS status** to read the courier’s record.
 2. Type `Kal subah` for tomorrow morning. If tomorrow is Sunday, use `Parso subah`. Change the slot with `Shaam`. Verify the new date and time before confirming.
@@ -46,13 +46,13 @@ The [public desk](https://relay-ndr.52-172-238-6.sslip.io/) connects directly to
 
 ## Azure deployment
 
-The desk, customer chat and evaluator API share one HTTPS origin. [Check service health](https://relay-ndr.52-172-238-6.sslip.io/health) or inspect the [Nginx configuration](deploy/relay-ndr.nginx).
+The desk, customer chat and evaluator API share one HTTPS origin. [Check service health](https://relay-ndr.centralindia.cloudapp.azure.com/health) or inspect the [Nginx configuration](deploy/relay-ndr.nginx).
 
-The [sslip.io DNS service](https://sslip.io/) resolves the address embedded in the hostname to the Azure VM’s public IP. [Nginx selects the site by hostname](https://nginx.org/en/docs/http/request_processing.html) and forwards Relay requests to the app on loopback. This lets other sites keep their own hostnames on the same VM. If the public IP changes, update Relay’s hostname, TLS certificate, public links and voice callbacks.
+Relay runs on a shared Azure VM in Central India. Its [Azure DNS label](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-addresses) points to a dedicated static public IPv4 address on a secondary network configuration. [Nginx selects the site by hostname](https://nginx.org/en/docs/http/request_processing.html) and forwards requests to Relay on loopback. Certbot renews the HTTPS certificate.
 
 ## Evaluator
 
-Base URL is [https://relay-ndr.52-172-238-6.sslip.io](https://relay-ndr.52-172-238-6.sslip.io). Both hooks are enabled on the Azure deployment. They are off by default locally. Use JSON with `Content-Type: application/json`.
+Base URL is [https://relay-ndr.centralindia.cloudapp.azure.com](https://relay-ndr.centralindia.cloudapp.azure.com). Both hooks are enabled on the Azure deployment. They are off by default locally. Use JSON with `Content-Type: application/json`.
 
 | POST | Body | Response |
 | --- | --- | --- |

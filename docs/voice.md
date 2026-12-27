@@ -2,7 +2,7 @@
 
 ## Try it now
 
-Open the [public desk](https://relay-ndr.52-172-238-6.sslip.io/) and select an unanswered shipment. Choose **Browser call → Answer** above the message field. Browser speech depends on installed voices. All prompts and choices are also visible on screen. Use **Replay** to hear a selection again. After confirmation, **Check TMS status** reads the updated shipment from the hosted sandbox.
+Open the [public desk](https://relay-ndr.centralindia.cloudapp.azure.com/) and select an unanswered shipment. Choose **Browser call → Answer** above the message field. Browser speech depends on installed voices. All prompts and choices are also visible on screen. Use **Replay** to hear a selection again. After confirmation, **Check TMS status** reads the updated shipment from the hosted sandbox.
 
 ![Browser voice confirmation with the customer's slot and timeline](images/voice.png)
 

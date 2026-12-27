@@ -2,7 +2,7 @@
 
 ## Three minutes at the desk
 
-**0:00 · Start with a decision.** “A failed delivery has a short window before the van leaves. We have forty people calling from a spreadsheet. I’d let the customer choose the next step and put the desk in charge of exceptions.” Open the [desk](https://relay-ndr.52-172-238-6.sslip.io/) on a laptop. The inbox holds real NDR assignments from a sandbox with synthetic customer data. The counters change only as the team works those records.
+**0:00 · Start with a decision.** “A failed delivery has a short window before the van leaves. We have forty people calling from a spreadsheet. I’d let the customer choose the next step and put the desk in charge of exceptions.” Open the [desk](https://relay-ndr.centralindia.cloudapp.azure.com/) on a laptop. The inbox holds real NDR assignments from a sandbox with synthetic customer data. The counters change only as the team works those records.
 
 **0:25 · Verify one booking.** Choose **Next shipment → Unreachable → Open shipment**. Check the TMS status. Type `Kal subah` or `Parso subah` if tomorrow is Sunday. Change your mind with `Shaam`. Confirm only after the customer has seen the amended slot. Open **All events** and read the TMS acknowledgement, then press **Check TMS status** to fetch the courier record directly. If the response was lost, retries use the same idempotency key.
 

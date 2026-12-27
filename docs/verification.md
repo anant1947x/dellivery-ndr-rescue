@@ -63,4 +63,4 @@ The Exotel suite checks the number lookup, authenticated operator request, 60-se
 
 A Voice v1 trial reached a verified handset and invoked the first Gather callback. The call ended before a digit arrived. Relay assigned the shipment to the desk without submitting a booking. The revised flow uses pre-rendered WAV prompts and checks the opening file before dialing. The revised prompts still require a handset test through to a confirmed courier read-back.
 
-Run `BASE_URL=https://relay-ndr.52-172-238-6.sslip.io node scripts/check-voice.js` to download and validate the menu, slot, confirmation and receipt in English, Hindi and Tamil. The probe uses public audio URLs. It cannot dial a phone.
+Run `BASE_URL=https://relay-ndr.centralindia.cloudapp.azure.com node scripts/check-voice.js` to download and validate the menu, slot, confirmation and receipt in English, Hindi and Tamil. The probe uses public audio URLs. It cannot dial a phone.
