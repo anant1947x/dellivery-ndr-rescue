@@ -35,3 +35,9 @@ The smoke runner creates five disposable incidents through the sandbox and uses 
 | STOP followed by another request | CUSTOMER_OPTED_OUT and opted_out true |
 
 A separate fault-injection test makes the first POST succeed and drops its acknowledgement. Another reconstructs the saved pending operation after a simulated crash. Live 500s are random, so those repeatable tests are the evidence for retry safety.
+
+## Additional tests
+
+The 88 Node tests include 54 hand-authored dialogue cases beyond the pilot set. They cover disputed address fields, language changes, date boundaries in India, ranges spanning two slots, mixed intent, negative payment instructions and conditional confirmations. The 12 voice tests cover silent calls, timeout, in-call takeover, duplicate and expired callbacks, suppression across phone formats, and a daily limit across shipments. No carrier charges are incurred by the suite.
+
+Two Chrome scripts exercise the production build. They cover search, filtering, lost acknowledgements, two-tab operator and customer messages, a blocked pricing promise, safe rendering of user input, an unserviceable PIN and correction, and the mobile shipment drawer. Voice journeys include a changed booking, opt-out before answering, Tamil prepaid and Hindi opt-out. Layout checks span 320 to 1536 pixels. Browser tests check prompts and keypad results. They do not score pronunciation or simulate a real telephone network.

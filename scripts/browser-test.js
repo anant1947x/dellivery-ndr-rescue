@@ -19,7 +19,7 @@ try {
   await page.goto("http://127.0.0.1:3000");
   await seen("Awaiting confirmation");
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: dir + "/desk.png" });
+  await page.screenshot({ animations: "disabled", path: dir + "/desk.png" });
   await click("New simulation");
   await page.getByRole("checkbox").check();
   await click("Start conversation");
@@ -34,7 +34,7 @@ try {
   await click("Yes, confirm");
   await seen("2 attempts · 1 courier update");
   await seen("Same key replayed · duplicate prevented");
-  await page.screenshot({ path: dir + "/retry.png" });
+  await page.screenshot({ animations: "disabled", path: dir + "/retry.png" });
   await click("New simulation");
   await click("Start conversation");
   await click("Skip to reminder");
@@ -47,7 +47,10 @@ try {
   await seen("Desk agent");
   await click("Insights");
   await seen("Recovery by language");
-  await page.screenshot({ path: dir + "/insights.png" });
+  await page.screenshot({
+    animations: "disabled",
+    path: dir + "/insights.png",
+  });
   await click("Back to inbox");
   await page.setViewportSize({ width: 390, height: 844 });
   await click("New simulation");
@@ -56,7 +59,7 @@ try {
   await click("Start conversation");
   await click("ஆன்லைனில் செலுத்தலாமா?");
   await seen("ஆம், சரி");
-  await page.screenshot({ path: dir + "/tamil.png" });
+  await page.screenshot({ animations: "disabled", path: dir + "/tamil.png" });
   await click("ஆம், சரி");
   await seen("Payment link sent");
   assert.deepEqual(errors, []);

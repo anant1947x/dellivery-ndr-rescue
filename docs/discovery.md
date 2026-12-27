@@ -19,8 +19,8 @@ A failed first attempt affects about 18% of COD orders. Forty agents work down a
 
 1. Poll the open feed, including repeated scans to catch missed events. Deduplicate by tenant and NDR. Open a WhatsApp-style thread within 30 minutes of the attempt. Track late backfill separately.
 2. Offer only a valid IST day and slot, a same-city correction with house, landmark and serviceable PIN, a TMS prepaid link or a confirmed return. Read the exact change back. A correction voids the draft. Only a positive confirmation commits. STOP has priority, including during human handling.
-3. One reminder at 30 minutes of silence and desk handoff after another 30 (pilot assumptions). Escalate ambiguous writes, unsupported requests and requests for a human. Never negotiate price, guarantee refunds or collect payment credentials.
-4. A committed recovery is a leading indicator. Reconcile next-run scans and final disposition with Karan daily. No autonomous calls, real WhatsApp delivery, cash collection, route planning or cross-city moves in this pilot.
+3. One reminder after 30 minutes of silence, then desk handoff after another 30. For an approved voice trial, allow one call before handoff. Escalate ambiguous writes, unsupported requests and requests for a human. Never negotiate price, guarantee refunds or collect payment credentials.
+4. A committed recovery is a leading indicator. Reconcile next-run scans and final disposition with Karan daily. Exclude unsolicited calls, real WhatsApp delivery, cash collection, route planning and cross-city moves.
 
 ## Week one and exit criteria
 

@@ -8,7 +8,7 @@
 
 **1:10 · Recover an address.** Start **Address issue**. Send `Flat 8, Garden Road, near City Library, 56003`, then `560038`. The first PIN fails locally. The second triggers a serviceability check. Only confirm after checking the summary. To show the live endpoint, use **Connect sandbox** with a disposable tenant key and open AWB. It works with the same backend as the eval hooks. Do not put keys on a slide or in a shared recording.
 
-**1:45 · Show control.** Start **COD not ready** in Tamil, choose the Tamil payment suggestion and confirm. Explain why a payment link is still a pending payment. Create a fresh case and press **Skip to reminder** and **Skip to handoff**. Open the separate customer tab with the arrow icon. Type as an operator, then send STOP from the customer tab. No more replies are allowed after the single confirmation.
+**1:45 · Show control.** Start **COD not ready** in Tamil, choose the Tamil payment suggestion and confirm. Explain why a payment link is still a pending payment. Select **Voice demo → Start voice demo → Answer**. Explain that the customer missed a reminder. Press **1**, select a time, then **0** for human help. The demo speaks in the browser. External phone calls require a private consent list and provider setup. Open the separate customer tab with the arrow icon. Type as an operator, then send STOP from the customer tab. No more replies are allowed after the single confirmation.
 
 **2:30 · Close on economics.** Open **Insights**. Explain the difference between a recovery action and a delivered shipment. At an assumed ₹0.60 per outbound chat, the sample replay costs ₹2.69 per recovery. The finance decision needs measured labour and incremental deliveries against a holdout.
 
@@ -22,4 +22,4 @@
 
 ## What to measure in week one
 
-Track late contact, opt-outs, unwanted messages, duplicate instructions, rejection codes and ageing handoffs every shift. Pair customer language with the actual slot written. Sample transcripts with native speakers. At day seven, compare next-attempt success and mature RTO cohorts with a randomised desk holdout. Do not count pending payment links as delivered. See [discovery](discovery.md) for denominators and stop conditions.
+Track late contact, voice answers, keypad abandonment, opt-outs, unwanted messages, duplicate instructions, rejection codes and ageing handoffs every shift. Pair customer language with the actual slot written. Sample transcripts with native speakers. At day seven, compare next-attempt success and mature RTO cohorts with a randomised desk holdout. Do not count pending payment links as delivered. See [discovery](discovery.md) for denominators and stop conditions.

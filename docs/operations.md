@@ -8,7 +8,7 @@ A new poll starts every three minutes when a desk tenant is configured. A scan a
 
 ## Host procedure
 
-The supplied scripts target a Linux VM with Node 22.16+ in /opt/node, systemd, Nginx and an existing Certbot account. The compiled bundle is platform-independent. Express dependencies are installed on the target. Use a trusted SSH host alias with a verified host key. No credentials belong in this repo.
+The supplied scripts target a Linux VM with Node 22.16+ in /opt/node, systemd, Nginx and an existing Certbot account. The compiled bundle is platform-independent. Production dependencies are installed on the target. See [private telephone configuration](voice.md) before enabling calls. Use a trusted SSH host alias with a verified host key. No credentials belong in this repo.
 
 ```sh
 npm ci
