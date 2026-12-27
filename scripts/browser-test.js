@@ -51,12 +51,8 @@ try {
   await click("Back to inbox");
   await page.setViewportSize({ width: 390, height: 844 });
   await click("New simulation");
-  await page
-    .getByLabel("Failure reason", { exact: true })
-    .selectOption("COD_NOT_READY");
-  await page
-    .getByLabel("Starting language", { exact: true })
-    .selectOption("ta");
+  await page.getByLabel("Failure reason").selectOption("COD_NOT_READY");
+  await page.getByLabel("Starting language").selectOption("ta");
   await click("Start conversation");
   await click("ஆன்லைனில் செலுத்தலாமா?");
   await seen("ஆம், சரி");
