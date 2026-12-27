@@ -1,0 +1,321 @@
+import React, { useState, useEffect, useRef } from "react";
+import {
+  ArrowLeft,
+  CheckCheck,
+  Headset,
+  ChevronDown,
+  SendHorizontal,
+  SquareArrowOutUpRight,
+  Package,
+  Languages,
+  CheckCircle2,
+  Sparkles,
+  MessageCircle,
+  ShieldCheck,
+} from "lucide-react";
+import { actions, date, languages, time, request } from "./model";
+
+export function Avatar({ c }) {
+  const name = c.name || "Customer";
+  const initials = name
+    .split(" ")
+    .slice(0, 2)
+    .map((s) => s[0])
+    .join("");
+  return (
+    <span className={"avatar tone" + ((name.charCodeAt(0) + name.length) % 6)}>
+      {initials}
+    </span>
+  );
+}
+export function Status({ c }) {
+  const state = {
+    active: "Agent active",
+    human: "Human desk",
+    resolved: "Resolved",
+    writing: "Updating TMS",
+    review: "Needs review",
+  }[c.status];
+  return (
+    <span className={"status " + c.status}>
+      <i />
+      {state}
+    </span>
+  );
+}
+
+function suggestions(c) {
+  if (c.draft)
+    return {
+      hi: ["हाँ, सही है", "नहीं"],
+      ta: ["ஆம், சரி", "இல்லை"],
+      hinglish: ["Haan sahi hai", "Nahi"],
+      en: ["Yes, confirm", "Change"],
+    }[c.lang];
+  const options = {
+    ADDRESS_ISSUE: [
+      "Flat 8, Park Road, near City Library, 560038",
+      "House 12, Lake Road, near School, 999999",
+    ],
+    COD_NOT_READY: ["Send a UPI link", "Kal shaam", "ஆன்லைனில் செலுத்தலாமா?"],
+    CUSTOMER_REFUSED: ["Return it", "I want it tomorrow morning"],
+  };
+  return (
+    options[c.reason] || [
+      "Tomorrow morning",
+      "Kal shaam",
+      "कल दोपहर",
+      "நாளை மாலை",
+    ]
+  );
+}
+export function Thread({ c, customer = false }) {
+  const log = useRef();
+  useEffect(() => {
+    log.current.scrollTop = log.current.scrollHeight;
+  }, [c.id, c.timeline.length]);
+  const messages = c.timeline.filter((e) => e.role);
+  return (
+    <div className="thread" ref={log} role="log" aria-live="polite">
+      {messages.map((m, i) => {
+        const own = customer ? m.role === "customer" : m.role !== "customer";
+        const day = date(m.at);
+        return (
+          <React.Fragment key={i}>
+            {(!i || date(messages[i - 1].at) !== day) && (
+              <div className="date">
+                {date(Date.now()) === day ? "Today" : day}
+              </div>
+            )}
+            <div className={"bubble " + (own ? "own" : "other")}>
+              {!customer && own && (
+                <strong>
+                  {m.role === "operator" ? (
+                    <>
+                      <Headset /> Desk agent
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles /> Relay AI
+                    </>
+                  )}
+                </strong>
+              )}
+              <div dir="auto">
+                {m.text}
+                <small>
+                  {time(m.at)}
+                  {own && <CheckCheck />}
+                </small>
+              </div>
+            </div>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+export function Composer({ c, act, busy, customer = false }) {
+  const [text, setText] = useState("");
+  const [asUser, setAsUser] = useState(false);
+  const human = c.status === "human";
+  const mode = human && !customer && !asUser ? "send" : "customer";
+  const input = useRef();
+  const submit = async (value) => {
+    if (!value.trim() || busy) return;
+    if (await act(mode, value.trim())) setText("");
+    input.current?.focus();
+  };
+  if (["resolved", "writing", "review"].includes(c.status))
+    return (
+      <div className="closed">
+        <CheckCircle2 size={17} />
+        {customer
+          ? "Conversation closed"
+          : actions[c.outcome] || "Waiting for the transport system"}
+      </div>
+    );
+  return (
+    <div className="composer">
+      {!customer && (
+        <div className="suggestions">
+          {human ? (
+            <button className="as" onClick={() => setAsUser(!asUser)}>
+              Reply as {asUser ? "customer" : "operator"}{" "}
+              <ChevronDown size={14} />
+            </button>
+          ) : (
+            <span className="as">Try a reply</span>
+          )}
+          {(!human || asUser) &&
+            [...suggestions(c), "STOP"].map((x) => (
+              <button
+                disabled={busy}
+                key={x}
+                className="chip"
+                onClick={() => submit(x)}
+              >
+                {x}
+              </button>
+            ))}
+          {human && !asUser && (
+            <button className="chip" onClick={() => act("close")}>
+              Close case
+            </button>
+          )}
+        </div>
+      )}
+      <form
+        className="compose-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit(text);
+        }}
+      >
+        <input
+          ref={input}
+          maxLength={1200}
+          value={text}
+          placeholder={
+            customer
+              ? "Message"
+              : mode === "send"
+                ? "Reply to " + c.name + "…"
+                : "Type as customer…"
+          }
+          aria-label="Message"
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button
+          type="submit"
+          className="send"
+          aria-label="Send message"
+          disabled={busy || !text.trim()}
+        >
+          <SendHorizontal size={18} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function Chat({ c, act, busy, back, showDetails }) {
+  return (
+    <section className="chat">
+      <div className="chathead">
+        <button
+          className="icon mobile"
+          aria-label="Back to conversations"
+          onClick={back}
+        >
+          <ArrowLeft />
+        </button>
+        <Avatar c={c} />
+        <div className="grow">
+          <h2>{c.name}</h2>
+          <div className="sub">
+            <Status c={c} />
+            <span className="lang">
+              <Languages size={14} />
+              {languages[c.lang]}
+            </span>
+          </div>
+        </div>
+        <button
+          className="icon mobile-details"
+          title="Shipment details"
+          aria-label="Shipment details"
+          onClick={showDetails}
+        >
+          <Package size={19} />
+        </button>
+        <a
+          className="icon"
+          href={"/#chat/" + c.id}
+          target="_blank"
+          rel="noreferrer"
+          title="Open customer chat"
+          aria-label="Open customer chat"
+        >
+          <SquareArrowOutUpRight size={17} />
+        </a>
+        {["active", "human"].includes(c.status) && (
+          <button
+            className="btn take"
+            disabled={busy}
+            onClick={() => act(c.status === "active" ? "take" : "release")}
+          >
+            {c.status === "active" ? (
+              <>
+                <Headset />
+                Take over
+              </>
+            ) : (
+              <>
+                <Sparkles />
+                Resume AI
+              </>
+            )}
+          </button>
+        )}
+      </div>
+      <Thread c={c} />
+      <Composer key={c.id + c.status} {...{ c, act, busy }} />
+    </section>
+  );
+}
+export function Customer({ id }) {
+  const [c, setC] = useState(),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  const path = "/chat/" + encodeURIComponent(id);
+  async function sync(text) {
+    try {
+      setC(await request(path, text ? { text } : undefined));
+      setError("");
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+  }
+  useEffect(() => {
+    sync();
+    const timer = setInterval(() => sync(), 3000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <main className="customer">
+      <section className="chat">
+        <div className="chathead">
+          <div className="avatar">
+            <MessageCircle size={22} />
+          </div>
+          <div>
+            <h2>
+              Dellivery <ShieldCheck size={17} />
+            </h2>
+            <span>{c?.brand} · Delivery support</span>
+          </div>
+        </div>
+        {error && <div className="error">{error}</div>}
+        {c && (
+          <>
+            <Thread c={c} customer />
+            <Composer
+              customer
+              c={c}
+              busy={busy}
+              act={async (op, t) => {
+                setBusy(true);
+                const ok = await sync(t);
+                setBusy(false);
+                return ok;
+              }}
+            />
+          </>
+        )}
+      </section>
+    </main>
+  );
+}

@@ -111,6 +111,23 @@ export function createApp(
       res.json({ messages });
     });
   }
+  // A random 122-bit capability is shared in the URL fragment, never an AWB or phone.
+  app.all("/api/chat/:id", async (req, res) => {
+    let c = service.store.get(req.params.id);
+    if (!c || c.scope.startsWith("eval:")) throw new TmsError(404);
+    if (req.method === "POST") {
+      if (!cleanText(req.body?.text)) throw new TmsError(400);
+      c = (await service.change(c.scope, c.id, "customer", req.body.text)).c;
+    } else if (req.method !== "GET") throw new TmsError(400);
+    res.json({
+      brand: c.event.brand,
+      status: c.status,
+      lang: c.lang,
+      reason: c.event.reason_code,
+      draft: c.draft?.action,
+      timeline: c.timeline.filter((e) => e.role),
+    });
+  });
   app.use("/api/desk", async (req, res, next) => {
     if (
       opsToken &&
@@ -179,18 +196,16 @@ export function createApp(
     )
       ? err.status
       : 503;
-    res
-      .status(status)
-      .json({
-        error:
-          {
-            400: "Invalid request",
-            401: "Authentication required",
-            404: "No matching open shipment or conversation",
-            409: "Action unavailable or blocked by safety policy",
-            410: "Contact opted out",
-          }[status] || "Unable to complete this request",
-      });
+    res.status(status).json({
+      error:
+        {
+          400: "Invalid request",
+          401: "Authentication required",
+          404: "No matching open shipment or conversation",
+          409: "Action unavailable or blocked by safety policy",
+          410: "Contact opted out",
+        }[status] || "Unable to complete this request",
+    });
   });
   return app;
 }
