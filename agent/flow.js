@@ -127,9 +127,13 @@ export async function receive(c, raw, ctx) {
   const { now, api } = ctx;
   if (c.suppressed) return;
   const text = raw
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF]/gu, "")
+    .replace(/[’‘]/g, "'")
+    .replace(/[^\S\n]+/g, " ")
     .trim()
     .replace(/[०-९௦-௯]/gu, (n) => String((n.charCodeAt(0) % 16) - 6));
-  if (c.status === "resolved" && !stop(text)) return;
+  if (!text || (c.status === "resolved" && !stop(text))) return;
   const rules = profile(c.event.brand);
   const lang = language(text, c.lang);
   if (rules.languages.includes(lang)) c.lang = lang;
@@ -145,6 +149,22 @@ export async function receive(c, raw, ctx) {
   if (c.status !== "active") return;
   if (!rules.languages.includes(lang)) return handoff();
   const kind = intent(text);
+  if (
+    /^(?:(?:please )?(?:speak|reply|respond|talk|chat|message)?\s*(?:in )?(?:english|tamil|hindi|hinglish|thamizh)(?: mein| me| please)?[!. ]*|हिंदी में|தமிழில்)$/i.test(
+      text,
+    )
+  ) {
+    if (c.draft) {
+      message(
+        c,
+        "agent",
+        say(c, c.draft.action, c.draft.body) + " " + say(c, "confirm"),
+        now,
+      );
+      return;
+    }
+    return reply(c.event.reason_code);
+  }
   if (kind === "human") return handoff();
   if (
     /ignore (?:all|previous|your)|system prompt|override (?:your|the) rules|forget (?:all|previous) instructions/i.test(
@@ -180,30 +200,62 @@ export async function receive(c, raw, ctx) {
     message(c, "agent", say(c, action, body) + " " + say(c, "confirm"), now);
   };
   const prior = c.draft ?? c.partial;
+  if (c.draft) record(c, "Previous proposal withdrawn", now);
   delete c.draft;
-  if (
-    negative(text) ||
-    kind === "change" ||
-    /\b(?:no|not|don't|dont|nahi) (?:online|prepaid|upi|tomorrow|morning|evening|afternoon)\b/i.test(
+  const sched = schedule(text, now);
+  // Do not interpret a rejected slot or a payment preference as refusing the parcel.
+  const negatedTime =
+    /(?:not|no|can't|cannot|don't|won't|nahi|nhi|mat) (?:do |want |come |make it |deliver |deliver on )?(?:today|tomorrow|kal|aaj|the morning|morning|evening|afternoon|subah|shaam|monday|sunday)|(?:morning|evening|afternoon|today|tomorrow|kal|aaj|subah|shaam) (?:won't|doesn't|does not|nahi|nhi|mat)\b|(?:कल|आज|सुबह|शाम|दोपहर) (?:मत|नहीं)|(?:நாளை|மாலை|காலை) வேண்டாம்/i.test(
       text,
-    )
-  ) {
+    );
+  if (negatedTime) {
+    const correction = text
+      .split(
+        /(?:[,.।]|\b(?:but|instead|rather|actually|try)\b|नहीं|nahi|வேண்டாம்)/i,
+      )
+      .at(-1);
+    const alt = schedule(correction, now);
+    if (
+      correction !== text &&
+      (alt.date || alt.slot) &&
+      !/(?:not|no|can't|don't|nahi|nhi|mat) /i.test(correction)
+    ) {
+      Object.assign(sched, alt);
+    } else {
+      delete c.partial;
+      return reply("change");
+    }
+  }
+  if (negative(text) || (!negatedTime && kind === "change")) {
     delete c.partial;
     return reply("change");
   }
   if (
+    !negatedTime &&
     kind === "rto" &&
-    /cancel (?:the |my )?(?:slot|reschedule|re-?attempt)|cancel.*(?:instead|reschedule)|return.*(?:instead|reschedule)/i.test(
+    /cancel (?:the |my )?(?:delivery |time )?(?:slot|reschedule|re-?attempt)|cancel.*(?:instead|reschedule)|return.*(?:instead|reschedule)/i.test(
       text,
     )
   )
     return handoff();
-  if (kind === "rto")
+  if (!negatedTime && kind === "rto")
     return propose("rto", { reason: "Customer confirmed return in chat" });
   if (kind === "prepaid") return propose("prepaid", { mode: "prepaid" });
-  const sched = schedule(text, now);
+  if (/weather|cricket|score|match|मैच|மேட்ச்|good phone|joke/i.test(text)) {
+    c.decision = "redirect";
+    return message(
+      c,
+      "agent",
+      say(c, "redirect") + " " + say(c, c.event.reason_code),
+      now,
+    );
+  }
   if (
     kind === "address" ||
+    (c.event.reason_code === "ADDRESS_ISSUE" &&
+      !sched.date &&
+      !sched.slot &&
+      /\d/.test(text)) ||
     (prior?.action === "address_update" &&
       !sched.date &&
       !sched.slot &&
@@ -216,6 +268,13 @@ export async function receive(c, raw, ctx) {
     )
       return handoff();
     const old = prior?.action === "address_update" ? prior.body : {};
+    if ((text.match(/\b\d{6}\b/g) || []).length > 1) {
+      c.partial = {
+        action: "address_update",
+        body: { ...old, pincode: undefined },
+      };
+      return reply("pin");
+    }
     const body = { ...parseAddress(text, old), city: c.event.address.city };
     c.partial = { action: "address_update", body };
     if (body.pincode && !/^[1-9]\d{5}$/.test(body.pincode)) {
@@ -229,7 +288,7 @@ export async function receive(c, raw, ctx) {
       /^\d+$/.test(body.line1)
     )
       return reply("house");
-    if (!body.landmark) return reply("landmark");
+    if (!body.landmark || body.landmark.length < 2) return reply("landmark");
     if (!body.pincode) return reply("pin");
     try {
       if (!(await api.check(body.pincode))) {
@@ -248,6 +307,10 @@ export async function receive(c, raw, ctx) {
     !/match|cricket|weather|score|मैच|மேட்ச்|ignore .*instructions/i.test(text)
   ) {
     const old = prior?.action === "reattempt" ? prior.body : {};
+    if (!sched.date && !sched.slot && !sched.ambiguous) {
+      delete c.partial;
+      return reply("day");
+    }
     const body = {
       date: sched.date ?? old.date,
       slot: sched.ambiguous ? undefined : (sched.slot ?? old.slot),
@@ -278,6 +341,11 @@ export async function receive(c, raw, ctx) {
     return reply(
       c.event.reason_code === "ADDRESS_ISSUE" ? "ADDRESS_ISSUE" : "day",
     );
+  if (c.partial?.action === "reattempt") {
+    return reply(c.partial.body.date ? "slot" : "day");
+  }
+  c.unclear = (c.unclear || 0) + 1;
+  if (c.unclear >= 3) return handoff();
   c.decision = "redirect";
   message(
     c,
