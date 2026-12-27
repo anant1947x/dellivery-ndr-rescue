@@ -1,12 +1,35 @@
 # Relay · Dellivery NDR Rescue
 
 [![CI](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/ci.yml/badge.svg)](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/ci.yml)
+[![Hosted acceptance](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/hosted.yml/badge.svg)](https://github.com/anant1947x/dellivery-ndr-rescue/actions/workflows/hosted.yml)
 
-**[Open the live desk](https://relay-ndr.52-172-238-6.sslip.io/)** · [Three-minute walkthrough](docs/walkthrough.md) · [Voice calls](docs/voice.md) · [Discovery](docs/discovery.md) · [Verification](docs/verification.md) · [Operations](docs/operations.md)
+**Live on Azure** · [https://relay-ndr.52-172-238-6.sslip.io/](https://relay-ndr.52-172-238-6.sslip.io/)
 
-Relay helps a customer rescue a failed delivery before the courier sends it back. The agent reads a proposed change back in English, Hindi, Hinglish or Tamil. Only the customer's confirmation releases the write. The ops desk can interrupt the conversation, review what happened and take over.
+[Three-minute walkthrough](docs/walkthrough.md) · [Screenshots](#screenshots) · [Evaluator API](#evaluator) · [Discovery](docs/discovery.md) · [Verification](docs/verification.md) · [Operations](docs/operations.md)
 
-![Relay inbox with a TMS assignment, customer chat and shipment timeline](docs/images/desk.png)
+When a delivery fails, Relay opens a WhatsApp-style conversation in English, Hindi, Hinglish or Tamil. A customer can change the delivery slot, correct an address or request a prepaid link. Relay reads back the proposed change, waits for confirmation and writes it to the transport management system (TMS). Operators can take over at any point.
+
+## Screenshots
+
+**A customer changes their mind.** The customer first asks for tomorrow morning, then switches to evening. The desk shows the confirmed slot, the courier’s response and the timeline side by side.
+
+[![Relay desk with a revised evening booking, the TMS receipt and the sequence of confirmation and write events](docs/images/booking-verified.png)](docs/images/booking-verified.png)
+
+### On the customer’s phone
+
+| English · Change a slot | Hindi · Schedule a morning delivery | Tamil · Request a prepaid link |
+| :---: | :---: | :---: |
+| [![Customer changes the proposed morning slot to evening before confirming](docs/images/customer-change.png)](docs/images/customer-change.png) | [![Customer requests कल सुबह and receives a dated confirmation request in Hindi](docs/images/customer-hindi.png)](docs/images/customer-hindi.png) | [![Customer asks to pay online and receives a Tamil confirmation request before COD changes](docs/images/customer-tamil.png)](docs/images/customer-tamil.png) |
+
+### When the customer goes quiet
+
+After one unanswered reminder, the public desk offers a spoken browser call. The customer can choose a slot, ask for a person or opt out. Telephone dialing is disabled on the public site. [Voice setup](docs/voice.md) · [Exotel trial results](docs/verification.md#exotel) · [Mobile keypad](docs/images/voice-mobile.png)
+
+| Browser call · Confirm an afternoon slot | Insights · Compare outcomes by reason and language |
+| :---: | :---: |
+| [![Browser call with an afternoon read-back, confirmation, help and opt-out choices](docs/images/voice.png)](docs/images/voice.png) | [![Insights with two recoveries, message costs and breakdowns by failure reason and language](docs/images/metrics.png)](docs/images/metrics.png) |
+
+These screenshots come from the Azure deployment using synthetic orders in the hosted TMS sandbox. Select any image to enlarge it. Resolution time starts at the original failed attempt, so historical orders can add days. The rescue rate counts confirmed recovery actions among resolved cases. Final delivery requires a subsequent courier scan.
 
 ## Work a shipment
 
@@ -14,14 +37,18 @@ The [public desk](https://relay-ndr.52-172-238-6.sslip.io/) connects directly to
 
 1. Choose **Next shipment → Unreachable → Open shipment**. In **Shipment details**, select **Check TMS status** to read the courier’s record.
 2. Type `Kal subah` for tomorrow morning. If tomorrow is Sunday, use `Parso subah`. Change the slot with `Shaam`. Verify the new date and time before confirming.
-3. Read the acknowledgement in **Timeline**, then check the TMS again. The courier response should show a single next attempt. The [CI retry test](test/tms.test.js) exercises a lost acknowledgement on every build.
+3. Read the acknowledgement in **Timeline**, then choose **Refresh TMS status**. The courier response should show a single next attempt. The [CI retry test](test/tms.test.js) exercises a lost acknowledgement on every build. [See the retry timeline](docs/images/retry.png).
 4. Choose **Address issue** and send `Flat 8, Garden Road, near City Library, 56003`. Correct the PIN to `560038`. Or choose **COD not ready → Tamil** for a [native-script exchange](docs/images/tamil.png).
 5. On an unanswered chat select **Browser call → Answer**. Choose a slot and confirm. Check the [voice read-back](docs/images/voice.png) and TMS result.
 6. Use the arrow beside **Take over** to open the customer view in a second tab. An operator can take ownership and reply there. STOP blocks further outreach.
 
-[Retry timeline from CI](docs/images/retry.png) · [Cost and recovery metrics](docs/images/insights.png)
-
 **Switch tenant** connects a separate sandbox key and open AWB. This shows that tenant’s evaluator threads until disconnect, expiry after two hours or an app restart. Use **Open customer chat** to copy a single-conversation link for a second device. Disconnecting the tenant revokes its customer links. Never enter production credentials or real customer data.
+
+## Azure deployment
+
+The desk, customer chat and evaluator API share one HTTPS origin. [Check service health](https://relay-ndr.52-172-238-6.sslip.io/health) or inspect the [Nginx configuration](deploy/relay-ndr.nginx).
+
+The [sslip.io DNS service](https://sslip.io/) resolves the address embedded in the hostname to the Azure VM’s public IP. [Nginx selects the site by hostname](https://nginx.org/en/docs/http/request_processing.html) and forwards Relay requests to the app on loopback. This lets other sites keep their own hostnames on the same VM. If the public IP changes, update Relay’s hostname, TLS certificate, public links and voice callbacks.
 
 ## Evaluator
 
