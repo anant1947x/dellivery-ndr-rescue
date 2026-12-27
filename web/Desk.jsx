@@ -234,8 +234,13 @@ function Next({ c }) {
     prepaid: "COD to prepaid",
     rto: "Return to origin",
   };
-  let state = ["Waiting for a reply", "One reminder before handoff"];
-  if (c.reminded) state = ["Reminder sent", "Next step · desk handoff"];
+  let state = ["Waiting for a reply", "One reminder if unanswered"];
+  if (c.reminded)
+    state = [
+      "Reminder sent",
+      c.demo ? "Next step · voice call" : "Awaiting response",
+    ];
+  if (c.responded) state = ["Customer replied", "Waiting for further details"];
   if (c.voice?.state === "ringing")
     state = [
       "Calling customer",

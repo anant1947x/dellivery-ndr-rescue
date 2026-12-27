@@ -134,9 +134,18 @@ try {
   await customer.close();
   console.log("Two-tab takeover, blocked promise and customer STOP passed");
   await open(false, "ADDRESS_ISSUE");
+  // Delay the inbox refresh beyond the agent's response. A fast typist must
+  // not lose their second answer when the first send finishes.
+  const slowInbox = async (route) => {
+    if (route.request().method() === "GET")
+      await new Promise((resolve) => setTimeout(resolve, 650));
+    await route.continue();
+  };
+  await page.route("**/api/desk", slowInbox);
   await send("Flat 45, Garden Road, near Green Library, pin 999999");
   await see(/don’t serve/);
   await send("560038");
+  await page.unroute("**/api/desk", slowInbox);
   await see("Yes, confirm");
   await click("Yes, confirm");
   await see("Address updated");
@@ -164,7 +173,10 @@ try {
   await click("Answer");
   await see(/கட்டண இணைப்பு பெற/);
   await click(/கட்டண இணைப்பு பெற/);
-  await page.locator(".phone-panel").getByText(/முன்பணமாக மாற்றி/).waitFor();
+  await page
+    .locator(".phone-panel")
+    .getByText(/முன்பணமாக மாற்றி/)
+    .waitFor();
   assert.ok(await callFits(), "Mobile Tamil keypad should fit");
   await screenshot("voice-mobile");
   await click(/உறுதி செய்ய/);

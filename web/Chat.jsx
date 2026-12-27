@@ -124,8 +124,13 @@ export function Composer({ c, act, busy, customer = false }) {
   const input = useRef();
   const submit = async (value) => {
     if (!value.trim() || busy) return;
-    if (await act(mode, value.trim())) setText("");
+    // A slow desk refresh may finish after the customer has started typing
+    // their next answer. Clear only this send, and preserve any newer draft.
+    const fromComposer = value === text;
+    if (fromComposer) setText("");
     input.current?.focus();
+    const accepted = await act(mode, value.trim());
+    if (!accepted && fromComposer) setText((next) => next || value);
   };
   if (["resolved", "writing", "review"].includes(c.status))
     return (
