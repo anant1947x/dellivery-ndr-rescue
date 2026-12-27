@@ -197,3 +197,119 @@ test("checking a shipment reads courier state only for the assigned browser and 
   assert.equal(json.events[0].detail, undefined);
   assert.equal(json.address, undefined);
 });
+
+test("a linked customer uses a separate device without acquiring desk or evaluator access", async (t) => {
+  const { api, writes } = await fixture(t);
+  const {
+    cookie,
+    json: { id },
+  } = await api("sandbox", start);
+  const url = "desk/" + id;
+  const info = await api(url, null, cookie);
+  const token = info.json.customerId;
+  assert.ok(token);
+  assert.notEqual(token, id);
+  const chat = "chat/" + token;
+  assert.equal((await api(chat)).status, 200);
+  assert.equal((await api("desk/" + token, null, cookie)).status, 404);
+  assert.equal(
+    (await api(path + "/" + token + "/messages", { text: "yes" })).status,
+    404,
+  );
+  assert.equal((await api("chat/" + id)).status, 404);
+  const takeover = await api(url, { op: "take" }, cookie);
+  assert.equal(takeover.json.customerId, token);
+  await api(chat, { text: "tomorrow morning" });
+  const operator = await api(
+    url,
+    { op: "send", text: "Please confirm the day." },
+    cookie,
+  );
+  assert.equal(operator.json.timeline.at(-1).role, "operator");
+  assert.equal((await api(chat)).json.timeline.at(-1).role, "operator");
+  await api(url, { op: "release" }, cookie);
+  const proposal = await api(chat, { text: "tomorrow morning" });
+  assert.equal(proposal.json.draft, "reattempt");
+  assert.equal(writes.length, 0);
+  await Promise.all([api(chat, { text: "yes" }), api(chat, { text: "yes" })]);
+  assert.equal(writes.length, 1);
+  await api("sandbox/disconnect", {}, cookie);
+  assert.equal((await api(chat)).status, 404);
+  assert.equal((await api(chat, { text: "STOP" })).status, 404);
+  assert.equal(writes.length, 1);
+});
+
+test("switching tenants revokes previously issued chat links", async (t) => {
+  const { api } = await fixture(t);
+  const {
+    cookie,
+    json: { id },
+  } = await api("sandbox", start);
+  const token = (await api("desk/" + id, null, cookie)).json.customerId;
+  await api("sandbox", { ...start, tms_api_key: "tenant-b" }, cookie);
+  assert.equal((await api("chat/" + token)).status, 404);
+  assert.equal((await api("desk/" + id, null, cookie)).status, 404);
+});
+
+test("protected polling desk separates customer decisions from operator commands", async (t) => {
+  const store = new Store(":memory:");
+  const key = "private-feed";
+  const writes = [];
+  const event = example(1, now, "CUSTOMER_NOT_REACHABLE", "en");
+  const service = new Service(store, {
+    clock: () => now,
+    client: () => ({
+      id: digest(key),
+      async *pages() {
+        yield [structuredClone(event)];
+      },
+      async write(...args) {
+        writes.push(args);
+      },
+    }),
+  });
+  await service.poll(key);
+  await service.poll(key);
+  const server = createApp(service, {
+    key,
+    opsToken: "operator-secret",
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    store.close();
+  });
+  const send = async (path, body, auth = true) => {
+    const res = await fetch(
+      "http://127.0.0.1:" + server.address().port + "/api/" + path,
+      {
+        method: body ? "POST" : "GET",
+        headers: {
+          "Content-Type": "application/json",
+          ...(auth ? { Authorization: "Bearer operator-secret" } : {}),
+        },
+        body: JSON.stringify(body),
+      },
+    );
+    return { status: res.status, data: await res.json() };
+  };
+  assert.equal((await send("desk", undefined, false)).status, 401);
+  const desk = (await send("desk")).data;
+  assert.equal(desk.mode, "live");
+  assert.equal(desk.cases.length, 1);
+  const id = desk.cases[0].id;
+  const detail = (await send("desk/" + id)).data;
+  assert.equal(detail.operatorOnly, true);
+  assert.equal(detail.timeline.filter((x) => x.role === "agent").length, 1);
+  const customer = async (text) => send("chat/" + id, { text }, false);
+  await customer("tomorrow evening");
+  assert.equal(
+    (await send("desk/" + id, { op: "customer", text: "yes" })).status,
+    403,
+  );
+  assert.equal(writes.length, 0);
+  await customer("yes");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][1], "reattempt");
+  assert.equal(writes[0][2].slot, "evening");
+});

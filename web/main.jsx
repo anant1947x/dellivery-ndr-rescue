@@ -49,19 +49,24 @@ function App() {
         setData((prev) => ({ ...prev, feed: d.feed }));
         return;
       }
-      revision.current = d.revision;
+      // A failed detail request must leave this revision eligible for retry.
+      revision.current = null;
       setData(d);
       const id = d.cases.some((x) => x.id === selected.current)
         ? selected.current
         : d.cases[0]?.id;
       if (!id) {
+        revision.current = d.revision;
         setCurrent(null);
         setMobile(false);
         return;
       }
       selected.current = id;
       const c = await request("/desk/" + id);
-      if (n === action.current && id === selected.current) setCurrent(c);
+      if (n === action.current && id === selected.current) {
+        revision.current = d.revision;
+        setCurrent(c);
+      }
     } catch (e) {
       report(e);
     }
@@ -75,6 +80,7 @@ function App() {
   }, [epoch]);
   async function pick(id) {
     ++action.current;
+    revision.current = null;
     selected.current = id;
     setOpen(false);
     setMobile(true);

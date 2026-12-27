@@ -60,6 +60,7 @@ function summary(c) {
 function detail(c) {
   return {
     ...summary(c),
+    operatorOnly: c.scope.startsWith("live:"),
     voice: voiceView(c),
     timeline: c.timeline,
     proposal: c.draft,
@@ -95,12 +96,34 @@ export function createApp(
   const app = express();
   // A verified sandbox key grants a temporary browser session for that tenant alone.
   const sessions = new Map();
+  // A customer on another device needs exactly one chat, never the operator
+  // session or an evaluator conversation ID. Revoke the link with the session.
+  const invitations = new Map();
+  function revoke(id) {
+    const item = sessions.get(id);
+    if (!item) return;
+    for (const token of item.chats.values()) invitations.delete(token);
+    sessions.delete(id);
+  }
   function session(req) {
     const id = req.headers.cookie?.match(
       /(?:^|;\s*)relay_session=([a-f0-9-]{36})(?:;|$)/,
     )?.[1];
     const item = sessions.get(id);
+    if (item && item.expires <= Date.now()) revoke(id);
     return item?.expires > Date.now() ? { ...item, id } : null;
+  }
+  function deskDetail(req, c) {
+    const info = detail(c);
+    if (!c.scope.startsWith("eval:")) return info;
+    const owner = session(req);
+    if (owner?.scope !== c.scope) throw new TmsError(404);
+    if (!owner.chats.has(c.id)) {
+      const token = randomUUID();
+      owner.chats.set(c.id, token);
+      invitations.set(token, { owner: owner.id, conversation: c.id });
+    }
+    return { ...info, customerId: owner.chats.get(c.id) };
   }
   const cookieOptions = (req) => ({
     httpOnly: true,
@@ -190,27 +213,37 @@ export function createApp(
       )
         throw new TmsError(400);
       const c = await service.startEval(awb, k);
-      for (const [id, s] of sessions)
-        if (s.expires < Date.now()) sessions.delete(id);
+      revoke(session(req)?.id);
+      for (const [id, s] of sessions) if (s.expires <= Date.now()) revoke(id);
       const id = randomUUID();
       const maxAge = 7200000;
-      sessions.set(id, { scope: c.scope, expires: Date.now() + maxAge });
+      sessions.set(id, {
+        scope: c.scope,
+        expires: Date.now() + maxAge,
+        chats: new Map(),
+      });
       res.cookie("relay_session", id, { ...cookieOptions(req), maxAge });
       res.json({ id: c.id });
     });
     app.post("/api/sandbox/disconnect", (req, res) => {
-      sessions.delete(session(req)?.id);
+      revoke(session(req)?.id);
       res.clearCookie("relay_session", cookieOptions(req));
       res.json({ ok: true });
     });
   }
   // A random 122-bit capability is shared in the URL fragment, never an AWB or phone.
   app.all("/api/chat/:id", async (req, res) => {
-    let c = service.store.get(req.params.id);
+    const invite = invitations.get(req.params.id);
+    const owner = invite && sessions.get(invite.owner);
+    if (invite && (!owner || owner.expires <= Date.now())) {
+      revoke(invite.owner);
+      throw new TmsError(404);
+    }
+    let c = service.store.get(invite?.conversation ?? req.params.id);
     if (
       !c ||
       !c.key ||
-      (c.scope.startsWith("eval:") && session(req)?.scope !== c.scope)
+      (c.scope.startsWith("eval:") && owner?.scope !== c.scope)
     )
       throw new TmsError(404);
     if (req.method === "POST") {
@@ -307,7 +340,7 @@ export function createApp(
   app.get("/api/desk/:id", (req, res) => {
     const c = service.store.get(req.params.id);
     if (c?.scope !== req.scope) throw new TmsError(404);
-    res.json(detail(c));
+    res.json(deskDetail(req, c));
   });
   app.post("/api/desk", async (req, res) => {
     const { reason, lang } = req.body ?? {};
@@ -322,6 +355,8 @@ export function createApp(
   });
   app.post("/api/desk/:id", async (req, res) => {
     const { op, text } = req.body ?? {};
+    if (key && ["customer", "call", "voice"].includes(op))
+      throw new TmsError(403);
     if (
       ![
         "take",
@@ -337,7 +372,7 @@ export function createApp(
     )
       throw new TmsError(400);
     const { c } = await service.change(req.scope, req.params.id, op, text);
-    res.json(detail(c));
+    res.json(deskDetail(req, c));
   });
   app.use("/api", (_, res) => res.status(404).json({ error: "Unknown route" }));
   app.use(express.static("dist"));

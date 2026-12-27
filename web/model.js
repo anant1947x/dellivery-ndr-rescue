@@ -80,6 +80,6 @@ export async function request(path = "", body) {
     body: JSON.stringify(body),
   });
   const json = await r.json();
-  if (!r.ok) throw new Error(json.error);
+  if (!r.ok) throw Object.assign(new Error(json.error), { status: r.status });
   return json;
 }

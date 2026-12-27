@@ -151,6 +151,12 @@ export function Composer({ c, act, busy, customer = false }) {
         )}
       </div>
     );
+  if (c.operatorOnly && !human)
+    return (
+      <div className="closed">
+        Waiting for the customer. Take over to reply.
+      </div>
+    );
   return (
     <div className="composer">
       {!customer && (
@@ -174,7 +180,9 @@ export function Composer({ c, act, busy, customer = false }) {
               Send reminder
             </button>
           )}
-          {human ? (
+          {c.operatorOnly ? (
+            <span className="as">Reply as operator</span>
+          ) : human ? (
             <button className="as" onClick={() => setAsUser(!asUser)}>
               Reply as {asUser ? "customer" : "operator"}{" "}
               <ChevronDown size={14} />
@@ -182,7 +190,8 @@ export function Composer({ c, act, busy, customer = false }) {
           ) : (
             <span className="as">Customer</span>
           )}
-          {(!human || asUser) &&
+          {!c.operatorOnly &&
+            (!human || asUser) &&
             [...suggestions(c), "STOP"].map((x) => (
               <button
                 disabled={busy}
@@ -266,7 +275,7 @@ export function Chat({ c, act, busy, back, showDetails }) {
         </button>
         <a
           className="icon"
-          href={"/#chat/" + c.id}
+          href={"/#chat/" + (c.customerId || c.id)}
           target="_blank"
           rel="noreferrer"
           title="Open customer chat"
@@ -322,7 +331,11 @@ export function Customer({ id }) {
       setError("");
       return true;
     } catch (e) {
-      setError(e.message);
+      if (n !== version.current) return false;
+      if (e.status === 404) {
+        setC(null);
+        setError("This chat link is no longer active.");
+      } else setError(e.message);
       return false;
     }
   }
