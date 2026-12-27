@@ -1,6 +1,7 @@
 import { azureSettings, issuer } from "./azure-voice.js";
 import { normalizeNumber } from "./numbers.js";
 import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
 
 async function checkSigningKeys(request) {
   const get = async (url) => {
@@ -104,5 +105,9 @@ export async function voiceOps(
   return 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+// Releases are addressed through /opt/relay-ndr/current, a directory symlink.
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
+)
   process.exitCode = await voiceOps(process.argv.slice(2), process.env);

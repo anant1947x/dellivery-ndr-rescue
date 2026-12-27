@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { generateKeyPair, SignJWT } from "jose";
 import { CallAutomationClient } from "@azure/communication-call-automation";
@@ -386,6 +390,20 @@ test("operator check and missing confirmation never submit a call or print secre
     config.AZURE_ACS_CONNECTION_STRING,
   ])
     assert.ok(!log.join(" ").includes(secret));
+});
+
+test("the operator command runs through the deployed current directory symlink", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "relay-voice-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const current = join(dir, "current");
+  symlinkSync(resolve(import.meta.dirname, ".."), current, "junction");
+  const result = spawnSync(
+    process.execPath,
+    [join(current, "server", "voice-ops.js"), "call"],
+    { encoding: "utf8" },
+  );
+  assert.equal(result.status, 2);
+  assert.match(result.stdout, /Nothing sent/);
 });
 
 test("operator command sends only a UUID, never redirects or retries a lost response", async () => {
