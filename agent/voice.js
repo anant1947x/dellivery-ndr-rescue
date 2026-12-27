@@ -112,7 +112,7 @@ export function finish(c, now, state, closing, assign = false) {
     now,
   );
 }
-function presentation(c) {
+function presentation(c, weekdayOnly = false) {
   const index = c.lang === "ta" ? 2 : c.lang === "en" ? 0 : 1;
   const locale = ["en-IN", "hi-IN", "ta-IN"][index];
   const t = (k) => copy[k]?.[index] ?? "";
@@ -123,8 +123,7 @@ function presentation(c) {
   const date =
     v.date &&
     new Date(v.date + "T00:00:00Z").toLocaleDateString(locale, {
-      day: "numeric",
-      month: "long",
+      ...(!weekdayOnly && { day: "numeric", month: "long" }),
       weekday: "long",
       timeZone: "Asia/Kolkata",
     });
@@ -163,10 +162,18 @@ function presentation(c) {
       .join(" ");
   return { locale, prompt, options, spoken };
 }
-export function voiceView(c) {
+export function voiceView(c, weekdayOnly = false) {
   if (!c.voice) return;
   const { state, stage, seq, channel, started, ended } = c.voice;
-  return { state, stage, seq, channel, started, ended, ...presentation(c) };
+  return {
+    state,
+    stage,
+    seq,
+    channel,
+    started,
+    ended,
+    ...presentation(c, weekdayOnly),
+  };
 }
 export async function respond(c, input, ctx) {
   const v = c.voice,

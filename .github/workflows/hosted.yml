@@ -36,6 +36,8 @@ jobs:
           echo "Public HTTPS checks passed $success/10" >> "$GITHUB_STEP_SUMMARY"
           test "$success" -eq 10
       - run: npm ci
+      - name: Fetch the multilingual phone prompts over public HTTPS
+        run: node scripts/check-voice.js
       - name: Verify fresh shipments from independent browser sessions and evaluator hooks
         run: |
           for command in verify:browser smoke; do

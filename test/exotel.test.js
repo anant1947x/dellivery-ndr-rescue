@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { flowAudio } from "../server/flow-audio.js";
 import { phoneProvider } from "../server/phone.js";
 import { voiceOps } from "../server/voice-ops.js";
 import { Service } from "../server/service.js";
@@ -49,6 +50,13 @@ async function fixture(
     {
       resolve: async () => {
         if (failure === "dns") throw Error("DNS unavailable");
+      },
+      probe: async (url) => {
+        assert.match(
+          url,
+          /^https:\/\/relay\.example\.org\/ivr\/\w+-menu-\w+\.wav$/,
+        );
+        return failure !== "missing clip";
       },
       request: async (url, opts) => {
         assert.equal(opts.redirect, "error");
@@ -435,7 +443,19 @@ async function openFlow(t, options = {}) {
     const r = await fetch(
       f.base + "/api/voice/exotel/flow/" + i + "?" + search,
     );
-    return r.ok ? (await r.json()).gather_prompt.text : r.status;
+    if (!r.ok) return r.status;
+    const payload = await r.json();
+    const prompt = flowAudio(f.get());
+    assert.deepEqual(payload.gather_prompt, {
+      audio_url: env.VOICE_PUBLIC_URL + prompt.path,
+    });
+    assert.match(prompt.path, /^\/ivr\/(en|hi|ta)-[a-z]+-[a-f0-9]{12}\.wav$/);
+    assert.equal(payload.max_input_digits, 1);
+    assert.equal(
+      payload.repeat_menu,
+      f.get().voice.state === "connected" ? 1 : 0,
+    );
+    return prompt.text;
   };
   return { ...f, step, end: new URL(body.StatusCallback).pathname };
 }
@@ -508,6 +528,20 @@ test("App Bazaar never schedules after opt-out, a changed choice or takeover", a
 });
 test("DNS failure before dialing does not consume a customer's daily reservation", async (t) => {
   const { get, store, dial, http } = await fixture(t, { failure: "dns" });
+  assert.equal(await dial(), 409);
+  assert.equal(get().status, "human");
+  assert.equal(http.length, 0);
+  assert.equal(
+    store.db.prepare("SELECT COUNT(*) AS n FROM phone_routes").get().n,
+    0,
+  );
+});
+
+test("an unreachable public prompt blocks Voice v1 before dialing or reserving", async (t) => {
+  const { dial, store, http, get } = await fixture(t, {
+    extras: flowSettings,
+    failure: "missing clip",
+  });
   assert.equal(await dial(), 409);
   assert.equal(get().status, "human");
   assert.equal(http.length, 0);

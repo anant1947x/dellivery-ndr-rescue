@@ -10,6 +10,8 @@ WorkingDirectory=/opt/relay-ndr/current
 ExecStart=/opt/node/bin/node server/main.js
 Environment=NODE_ENV=production HOST=127.0.0.1 PORT=3187 DATA_DIR=/var/lib/relay-ndr ENABLE_EVAL=true
 EnvironmentFile=-/etc/relay-ndr.env
+EnvironmentFile=-/etc/relay-ndr-exotel.env
+EnvironmentFile=-/run/relay-ndr-exotel.env
 StateDirectory=relay-ndr
 StateDirectoryMode=0700
 UMask=0077

@@ -7,12 +7,14 @@
     "node": ">=22.16"
   },
   "scripts": {
-    "build": "vite build web --outDir ../dist --emptyOutDir",
+    "build": "vite build web --outDir ../dist --emptyOutDir && node scripts/render-voice.js",
     "start": "node --env-file-if-exists=.env server/main.js",
     "dev": "npm run build && npm start",
     "test": "node --test test/*.test.js",
     "voice:check": "node --env-file-if-exists=.env server/voice-ops.js check",
+    "voice:setup": "node scripts/exotel-setup.js",
     "voice:call": "node --env-file-if-exists=.env server/voice-ops.js call",
+    "voice:arm": "node --env-file-if-exists=.env server/voice-ops.js arm",
     "eval": "node scripts/eval.js",
     "verify:browser": "node scripts/hosted-journey.js",
     "verify:polling": "node scripts/polling-journey.js",
@@ -26,6 +28,7 @@
     "twilio": "^6.4.1"
   },
   "devDependencies": {
+    "@echogarden/espeak-ng-emscripten": "0.3.5",
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/manrope": "^6.0.0",
     "@fontsource-variable/noto-sans-devanagari": "^6.0.0",

@@ -137,7 +137,7 @@ export class Service {
     if (!eligible(c, manual)) throw new TmsError(409);
     if (channel === "phone") {
       if (!this.phone?.allowed(c.destination)) throw new TmsError(403);
-      if (this.phone.ready && !(await this.phone.ready())) {
+      if (this.phone.ready && !(await this.phone.ready(c, manual))) {
         c.status = "human";
         delete c.destination;
         record(

@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { voiceView, inCall } from "../agent/voice.js";
 import { normalizeNumber } from "./numbers.js";
+import { flowAudio, checkPrompt } from "./flow-audio.js";
 
 const regions = {
   mumbai: "in.exotel.com",
@@ -132,7 +133,7 @@ function speech(c) {
 
 export function exotelProvider(
   env,
-  { request = fetch, resolve = lookup } = {},
+  { request = fetch, resolve = lookup, probe = checkPrompt } = {},
 ) {
   const {
     missing,
@@ -185,7 +186,15 @@ export function exotelProvider(
   }
   return {
     name: "exotel",
-    ready: () => checkExotelHost({ host, flow }, resolve),
+    async ready(c, pilot) {
+      if (!(await checkExotelHost({ host, flow }, resolve))) return false;
+      if (!flow) return true;
+      const prompt = flowAudio({
+        ...c,
+        voice: { state: "connected", stage: "menu", pilot },
+      });
+      return probe(base + prompt.path).catch(() => false);
+    },
     testAllowed: (n) =>
       allowed.has(n) &&
       n === normalizeNumber(env.VOICE_TEST_TO) &&
@@ -271,6 +280,7 @@ export function exotelProvider(
     ...(flow
       ? {
           flow,
+          base,
           // The V1 flow owns termination. Interrupts invalidate the next Gather
           // callback, which takes the applet's failure branch straight to Hangup.
           async cancel() {},
@@ -390,17 +400,23 @@ function registerFlow(app, service) {
     const { id, leg } = target;
     let c = await service.phoneEvent(id, leg, sid, input);
     if (!c || c.voice.seq !== step) return res.sendStatus(409);
-    // The fourth applet can only play a receipt. A change or invalid digit
-    // at the limit goes to the desk without promising another menu.
-    if (step === 3 && inCall(c))
+    // Stop if a new selection could not be explicitly confirmed in the
+    // remaining applets. The fourth applet only plays the receipt.
+    if (
+      inCall(c) &&
+      (c.voice.invalid ||
+        step === 3 ||
+        (step === 2 && c.voice.stage !== "confirm") ||
+        (step === 1 && c.voice.stage === "menu"))
+    )
       c = await service.phoneEvent(id, leg, sid, "end", "completed");
     if (!c) return res.sendStatus(409);
     res.json({
-      gather_prompt: { text: speech(c).text },
+      gather_prompt: { audio_url: phone.base + flowAudio(c).path },
       max_input_digits: 1,
-      finish_on_key: "",
+      finish_on_key: "#",
       input_timeout: inCall(c) ? 8 : 1,
-      repeat_menu: 0,
+      repeat_menu: inCall(c) ? 1 : 0,
     });
   });
   app.post("/api/voice/exotel/end/:marker", async (req, res) => {
