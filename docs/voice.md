@@ -2,7 +2,7 @@
 
 ## Try it now
 
-Open the [public desk](https://relay-ndr.52-172-238-6.sslip.io/) and choose **Voice demo → Start voice demo → Answer**. On a small screen, use the phone icon in the header. The demo advances past the first unanswered chat and the single reminder. Browser speech depends on the device's installed voices. The same prompts and choices are visible on screen. Use **Replay** to hear the selection again.
+Open the [public desk](https://relay-ndr.52-172-238-6.sslip.io/) and select an unanswered shipment. Choose **Browser call → Answer** above the message field. Browser speech depends on installed voices. All prompts and choices are also visible on screen. Use **Replay** to hear a selection again. After confirmation, **Check TMS status** reads the updated shipment from the hosted sandbox.
 
 ![Browser voice confirmation with the customer's slot and timeline](images/voice.png)
 
@@ -11,11 +11,11 @@ Open the [public desk](https://relay-ndr.52-172-238-6.sslip.io/) and choose **Vo
 - For **Address issue**, **1** returns to chat. The agent collects and checks the address there so the call never reads out a street address or PIN.
 - **0** sends the case to the desk. **9** stops outreach. Declining, no input and timeout also send the case to a person without a new booking.
 
-A second route starts with **New simulation → Skip to reminder → Start voice call**. Open the separate customer tab before starting to see the incoming call there. The tab that answers controls audio. There is no microphone, recording or speech recognition. This is a keypad menu with spoken prompts. Hinglish chats use a Hindi voice. The public demo uses a simulated courier and cannot dial a phone.
+Open the customer tab with the arrow beside **Take over** to see the call arrive there. The tab that answers controls audio. A manual call is available once before the customer responds. If no one acts, the worker sends a single reminder, waits another interval and starts the call. The public desk uses spoken prompts and keypad input in the browser. There is no microphone, recording or speech recognition. Hinglish chats use a Hindi voice.
 
 ## Private telephone configuration
 
-The worker checks for silence every five seconds. Defaults are 30 minutes to the reminder and another 30 to escalation. The desk receives the case unless a voice route is eligible. External dialing uses the [Twilio Calls API](https://www.twilio.com/docs/voice/api/call-resource) with a server-side allowlist. Only shipments from the configured polling tenant with an approved destination at ingestion can qualify. Public simulations, evaluator conversations and the sandbox connector cannot supply a phone destination.
+The worker checks for silence every five seconds. Defaults are 30 minutes to the reminder and another 30 to escalation. The desk receives the case unless a voice route is eligible. External dialing uses the [Twilio Calls API](https://www.twilio.com/docs/voice/api/call-resource) with a server-side allowlist. Only shipments from the configured polling tenant with an approved destination at ingestion can qualify. Public assignments, evaluator conversations and the sandbox connector cannot supply a phone destination.
 
 Store these values privately in the process environment or in the VM's root-readable /etc/relay-ndr.env. Use HTTPS and keep the origin identical to the externally visible URL, with no trailing slash. Never commit credentials or phone numbers.
 

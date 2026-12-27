@@ -6,20 +6,22 @@
 
 Relay helps a customer rescue a failed delivery before the courier sends it back. The agent reads a proposed change back in English, Hindi, Hinglish or Tamil. Only the customer's confirmation releases the write. The ops desk can interrupt the conversation, review what happened and take over.
 
-![Relay dashboard with a pending evening re-attempt, chat and shipment timeline](docs/images/desk.png)
+![Relay inbox with a TMS assignment, customer chat and shipment timeline](docs/images/desk.png)
 
-## The demo worth trying
+## Work a shipment
 
-1. Choose **New simulation → Unreachable**. Enable **Simulate a lost write response**.
-2. Type `Kal subah` for tomorrow morning. If tomorrow is Sunday, use `Parso subah`. Change the slot with `Shaam`. Verify the new date and time, then confirm.
-3. The mock courier accepts the first update and loses the reply. Watch **2 attempts · 1 courier update** appear in the shipment history. Both attempts ran through the same transport client.
-4. Try **Address issue** with `Flat 8, Garden Road, near City Library, 56003` and correct the PIN to `560038`. Or choose **COD not ready → Tamil** for a [native-script exchange](docs/images/tamil.png).
-5. For an unanswered chat, choose **Voice demo → Start voice demo → Answer**. Select another attempt, change a time, then confirm. Watch the read-back and TMS response in the timeline. [See the voice menu](docs/images/voice.png).
-6. To bypass the optional call, use **Skip to reminder** then **Skip to handoff** on a fresh conversation. Open the customer view with the arrow beside **Take over**. The operator and customer can chat in separate tabs. STOP disables further outreach.
+The [public desk](https://relay-ndr.52-172-238-6.sslip.io/) connects directly to the [Dellivery TMS sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). The sandbox contains synthetic orders. Confirmations, PIN checks and opt-outs use the hosted API. Each browser gets a separate set of open NDRs, with up to one per failure reason to start. Metrics come from that browser’s cases. The header shows how many unassigned shipments remain across the tenant.
 
-[View the retry timeline](docs/images/retry.png) · [View cost and recovery metrics](docs/images/insights.png)
+1. Choose **Next shipment → Unreachable → Open shipment**. In **Shipment details**, select **Check TMS status** to read the courier’s record.
+2. Type `Kal subah` for tomorrow morning. If tomorrow is Sunday, use `Parso subah`. Change the slot with `Shaam`. Verify the new date and time before confirming.
+3. Read the acknowledgement in **Timeline**, then check the TMS again. The courier response should show a single next attempt. The [CI retry test](test/tms.test.js) exercises a lost acknowledgement on every build.
+4. Choose **Address issue** and send `Flat 8, Garden Road, near City Library, 56003`. Correct the PIN to `560038`. Or choose **COD not ready → Tamil** for a [native-script exchange](docs/images/tamil.png).
+5. On an unanswered chat select **Browser call → Answer**. Choose a slot and confirm. Check the [voice read-back](docs/images/voice.png) and TMS result.
+6. Use the arrow beside **Take over** to open the customer view in a second tab. An operator can take ownership and reply there. STOP blocks further outreach.
 
-**Demo mode** has isolated synthetic cases and simulated writes. It accepts six-digit PINs except 999999 and 123456. **Connect sandbox** opens a real sandbox shipment using a disposable test key and open AWB. This switches the desk to conversations for that tenant, including evaluator threads. Confirmations and opt-outs now change the hosted TMS. Access expires after two hours, on disconnect or on an app restart. Never enter production credentials or real customer data.
+[Retry timeline from CI](docs/images/retry.png) · [Cost and recovery metrics](docs/images/insights.png)
+
+**Switch tenant** connects a separate sandbox key and open AWB. This shows that tenant’s evaluator threads until disconnect, expiry after two hours or an app restart. Never enter production credentials or real customer data.
 
 ## Evaluator
 
@@ -48,7 +50,7 @@ flowchart LR
   A -->|Serviceability check| T
 ```
 
-- **Ingestion** · A configured desk polls every three minutes, follows the actual next page and deduplicates by tenant and NDR. A full rescan repairs gaps caused by changing pages. On-demand eval lookups query the supplied tenant directly.
+- **Ingestion** · The public queue scans every five minutes. A protected desk polls every three minutes, follows the actual next page and deduplicates by tenant and NDR. A full rescan repairs gaps caused by changing pages. On-demand eval lookups query the supplied tenant directly.
 - **Understanding** · A small local nearest-neighbour classifier compares character trigrams against hand-written intent examples. Script detection, safety rules, slot extraction, address parsing and explicit confirmation constrain actions. Low-confidence input redirects to delivery. See [understanding](agent/understand.js), [dialogue policy](agent/flow.js) and [brand rules](agent/brands.js).
 - **Outbound voice** · The public desk runs an interactive browser call with spoken prompts and keypad choices. Private polling deployments support consented Twilio calls with signed callbacks. The live phone provider is off on the public desk. [Configuration and safety](docs/voice.md).
 - **Write safety** · Turns are serialised per contact. The encrypted row stores the confirmed body and a stable key before the first POST. A restart can resume that operation. Network failures and 5xx responses back off with jitter. HTTP 429 respects Retry-After. A rolling quota covers reads, writes and retries. An unverified write goes to review, with no success promise.
@@ -66,7 +68,7 @@ npm run build
 ENABLE_EVAL=true npm start
 ```
 
-Open [localhost:3000](http://127.0.0.1:3000). No API key is needed for demo mode. To run the browser suite with Chrome installed, start the server and run `node scripts/browser-test.js && node scripts/journey-test.js` in a second shell. GitHub Actions runs Node tests and production builds on both supported versions and exercises desktop and mobile Chrome on Node 22.
+Open [localhost:3000](http://127.0.0.1:3000). Put a dedicated sandbox key in DESK_TMS_KEY in the ignored .env file for automatic assignment, or use **Connect TMS** to open an AWB with a sandbox key. Without a connection, the inbox stays empty. To run the browser suite locally, stop the app, run `node test/fixture-server.js`, then run `node scripts/browser-test.js && node scripts/journey-test.js` in another terminal. This test server uses a fault-injecting transport and is excluded from the Azure release. GitHub Actions runs Node tests and production builds on both supported versions and exercises desktop and mobile Chrome on Node 22.
 
 For a persistent container, build with `docker build -t relay-ndr .` and run the following.
 
@@ -76,8 +78,9 @@ docker run --rm -p 127.0.0.1:3000:3000 -v relay-state:/app/data -e ENABLE_EVAL=t
 
 | Setting | Effect |
 | --- | --- |
-| `ENABLE_EVAL=true` | Enable evaluator hooks and optional sandbox connection in the demo |
-| `TMS_API_KEY` and `OPS_TOKEN` | Replace the demo inbox with a protected polling desk. Enter the operator token at sign-in |
+| `ENABLE_EVAL=true` | Enable evaluator hooks |
+| `DESK_TMS_KEY` | Dedicated disposable sandbox key for public, isolated assignments. Everyone who opens the site can modify their assigned sandbox records |
+| `TMS_API_KEY` and `OPS_TOKEN` | Enable a protected polling desk instead of public assignments. Enter the operator token at sign-in |
 | `DATA_DIR` and `STATE_SECRET` | Persistent storage path and stable secret. A private key file is generated if the secret is omitted |
 | `REMINDER_MINUTES`, `HANDOFF_MINUTES` | Default 30 minutes each. Only customers with no response receive a reminder |
 | `VOICE_ENABLED` | Off by default. See [telephone setup](docs/voice.md) for Twilio, consent and callbacks |
@@ -94,6 +97,6 @@ npm run eval
 node scripts/feed-check.js
 ```
 
-The automated suite includes 88 tests, with 54 extra conversation scenarios and 12 voice tests. The inspected sample set matched **300/300** structured outcomes across four languages. The 2,000-event feed produced 2,000 unique conversations after two scans. Modeled messaging cost was **₹2.69 per recovery**. These are known-sample regression checks. The dashboard shows the current inbox's own metrics.
+The automated suite includes 90 tests, with 54 extra conversation scenarios and 12 voice tests. The inspected sample set matched **300/300** structured outcomes across four languages. The 2,000-event feed produced 2,000 unique conversations after two scans. Modeled messaging cost was **₹2.69 per recovery**. These are known-sample regression checks. The dashboard shows the current inbox's own metrics.
 
 For a network test, set `SMOKE_KEY` privately to a fresh [TMS sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) tenant key. `node scripts/feed-check.js --live` performs a read-only scan. `npm run smoke` creates and changes five disposable sandbox shipments. Set `BASE_URL` to the HTTPS deployment to exercise the hosted hooks. See [verification](docs/verification.md) for observed shipment states and caveats.

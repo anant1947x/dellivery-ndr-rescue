@@ -4,7 +4,9 @@
 
 Use one Node process with a persistent local volume. SQLite runs in WAL mode. A conversation and its pending write are saved together. The in-process queue serialises turns per contact. Rate windows are per API key, with 30 attempts in a rolling minute including retries. Workers poll due rows every five seconds. Never scale this deployment horizontally without shared locks, scheduling and quota control.
 
-A new poll starts every three minutes when a desk tenant is configured. A scan already in flight prevents overlap. Full rescans compensate for shifting offset pages. A new or shifted record can be delayed until the next scan. The desk shows scan state. The public deployment is isolated demo + opt-in sandbox and eval. It never auto-connects a visitor to the operator's tenant.
+The protected inbox polls every three minutes. The public desk uses a dedicated sandbox tenant configured with DESK_TMS_KEY in the root-only /etc/relay-ndr.env. Its feed refreshes every five minutes with 3.6 seconds between pages to leave room for writes. A full scan removes stale unassigned items. A failed scan keeps the cache and shows a degraded state.
+
+A 14-day browser cookie selects a private queue of assignments. Each assignment consumes one NDR in a SQLite transaction that also creates the chat. A subsequent scan cannot give that shipment to a second browser. The header counts unassigned records, and desk metrics count assigned records only. The public sandbox has a finite supply. Use a fresh disposable tenant when exhausted. No production traffic should enter this public queue. The protected configuration with TMS_API_KEY and OPS_TOKEN processes every open NDR automatically.
 
 ## Host procedure
 
@@ -32,4 +34,4 @@ The app binds to 127.0.0.1:3187 as relay-ndr. The service caps RAM at 384 MiB an
 - For a lost acknowledgement, inspect the timeline and TMS shipment first. The same idempotency key is retried. A terminal rejection goes to review. No new operation may be inferred from an unknown result.
 - For a bad application release, point /opt/relay-ndr/current at the previous reviewed release directory and restart relay-ndr only. Validate /health and a synthetic thread. Keep the database and state key together.
 - For a host migration, stop only Relay, back up the private state directory and restore the same state secret. Keep it out of Git, build artifacts and support tickets. A real rollout needs managed key storage, approved retention, authenticated delivery identities, role-based desk access and suppression imports.
-- For a credential leak, revoke the affected test key, stop using the tenant and remove its state under an approved retention procedure. Demo sessions are pruned after 48 hours of inactivity. The pilot retains real sandbox rows for recovery and suppression. No automated commercial retention policy is assumed.
+- For a credential leak, revoke the affected test key, stop using the tenant and remove its state under an approved retention procedure. The pilot retains real sandbox rows for recovery and suppression. No automated commercial retention policy is assumed.
