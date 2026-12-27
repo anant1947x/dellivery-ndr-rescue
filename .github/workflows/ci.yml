@@ -28,6 +28,7 @@ jobs:
           curl -fsS http://127.0.0.1:3000/api/desk | jq -e '.mode == "demo" and (.cases | length > 0)'
           if [ "${{ matrix.node }}" = "22" ]; then
             node scripts/browser-test.js
+            node scripts/journey-test.js
           fi
       - name: Upload demo screenshots
         if: always() && matrix.node == 22

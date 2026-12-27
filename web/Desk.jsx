@@ -285,7 +285,11 @@ export function Details({ c, close, open }) {
         <div className="row">
           <h2>Shipment details</h2>
           <div className="grow" />
-          <button className="icon mobile-details" onClick={close}>
+          <button
+            className="icon mobile-details"
+            aria-label="Close shipment details"
+            onClick={close}
+          >
             <X />
           </button>
         </div>

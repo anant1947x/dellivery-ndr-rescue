@@ -133,6 +133,15 @@ export default function Voice({ c, act, busy }) {
             {ringing ? "Decline" : "End call"}
           </button>
         </div>
+        {ringing && (
+          <button
+            className="call-stop"
+            disabled={busy}
+            onClick={() => act("customer", "STOP")}
+          >
+            Stop all messages and calls
+          </button>
+        )}
       </section>
     </div>
   );

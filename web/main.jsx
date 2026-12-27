@@ -27,6 +27,7 @@ function App() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [modal, setModal] = useState(false),
+    [inboxVersion, setInboxVersion] = useState(0),
     [open, setOpen] = useState(false),
     [mobile, setMobile] = useState(false),
     [epoch, setEpoch] = useState(0);
@@ -84,6 +85,7 @@ function App() {
         scenario || { op, text },
       );
       if (scenario) {
+        setInboxVersion((n) => n + 1);
         setModal(false);
         setView("desk");
         setMobile(true);
@@ -247,7 +249,7 @@ function App() {
           {view === "desk" ? (
             <main className="workspace">
               <Inbox
-                key={data.mode}
+                key={data.mode + inboxVersion}
                 cases={data.cases}
                 selected={current?.id}
                 onPick={pick}
