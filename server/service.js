@@ -40,7 +40,9 @@ export class Service {
     const old = this.store.byIncident(scope, event.ndr_id);
     if (old) return old;
     const contact = digest(
-      scope + ":" + (event.customer.phone || event.ndr_id),
+      scope.replace(/^live:/, "eval:") +
+        ":" +
+        (event.customer.phone || event.ndr_id),
     );
     if (this.store.silenced(contact)) throw new TmsError(410);
     const c = begin(event, this.clock());

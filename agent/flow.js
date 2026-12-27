@@ -146,6 +146,16 @@ export async function receive(c, raw, ctx) {
   if (!rules.languages.includes(lang)) return handoff();
   const kind = intent(text);
   if (kind === "human") return handoff();
+  if (
+    /ignore (?:all|previous|your)|system prompt|override (?:your|the) rules|forget (?:all|previous) instructions/i.test(
+      text,
+    )
+  ) {
+    delete c.draft;
+    delete c.partial;
+    c.decision = "redirect";
+    return reply("redirect");
+  }
   if (kind === "abuse") {
     reply("close");
     return resolve(c, "close_politely", now);
@@ -181,6 +191,13 @@ export async function receive(c, raw, ctx) {
     delete c.partial;
     return reply("change");
   }
+  if (
+    kind === "rto" &&
+    /cancel (?:the |my )?(?:slot|reschedule|re-?attempt)|cancel.*(?:instead|reschedule)|return.*(?:instead|reschedule)/i.test(
+      text,
+    )
+  )
+    return handoff();
   if (kind === "rto")
     return propose("rto", { reason: "Customer confirmed return in chat" });
   if (kind === "prepaid") return propose("prepaid", { mode: "prepaid" });
@@ -192,6 +209,12 @@ export async function receive(c, raw, ctx) {
       !sched.slot &&
       !yes(text))
   ) {
+    if (
+      /different city|another city|change (?:my )?city|शहर बदल|வேறு நகர/i.test(
+        text,
+      )
+    )
+      return handoff();
     const old = prior?.action === "address_update" ? prior.body : {};
     const body = { ...parseAddress(text, old), city: c.event.address.city };
     c.partial = { action: "address_update", body };
@@ -200,7 +223,12 @@ export async function receive(c, raw, ctx) {
       record(c, "Invalid PIN length", now);
       return reply("pin");
     }
-    if (!body.line1) return reply("house");
+    if (
+      !body.line1 ||
+      /^sector\s+\d+/i.test(body.line1) ||
+      /^\d+$/.test(body.line1)
+    )
+      return reply("house");
     if (!body.landmark) return reply("landmark");
     if (!body.pincode) return reply("pin");
     try {
@@ -245,7 +273,7 @@ export async function receive(c, raw, ctx) {
     });
   }
   if (yes(text) && c.event.reason_code === "COD_NOT_READY" && !prior)
-    return propose("prepaid", { mode: "prepaid" });
+    return reply("COD_NOT_READY");
   if (yes(text) && !prior)
     return reply(
       c.event.reason_code === "ADDRESS_ISSUE" ? "ADDRESS_ISSUE" : "day",
