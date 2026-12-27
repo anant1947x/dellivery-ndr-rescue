@@ -38,7 +38,7 @@ A separate fault-injection test makes the first POST succeed and drops its ackno
 
 ## Additional tests
 
-The 106 Node tests include 54 hand-authored dialogue cases beyond the pilot set. They cover disputed address fields, language changes, date boundaries in India, ranges spanning two slots, mixed intent, negative payment instructions and conditional confirmations. The 24 voice tests cover silent calls, timeout, in-call takeover, duplicate and expired callbacks, suppression across phone formats, and a daily limit across shipments. No carrier charges are incurred by the suite.
+The 119 Node tests include 54 hand-authored dialogue cases beyond the pilot set. They cover disputed address fields, language changes, date boundaries in India, ranges spanning two slots, mixed intent, negative payment instructions and conditional confirmations. The 37 voice tests cover silent calls, timeout, in-call takeover, duplicate and expired callbacks, suppression across phone formats, and a daily limit across shipments. No carrier charges are incurred by the suite.
 
 An additional run against a fresh hosted TMS tenant used the official Azure SDK with its telephone HTTP transport replaced in the test process. Locally signed callback events selected afternoon and submitted two concurrent confirmations. The hosted shipment read-back contained the selected date and slot and exactly one `REATTEMPT_SCHEDULED` event. The run verifies the application through the courier write. Actual carrier connection, speech playback, keypad reception and callbacks issued by Microsoft still require an approved telephone setup. See [voice verification](voice.md).
 
@@ -56,3 +56,11 @@ Both checks require a private `SMOKE_KEY` for a disposable [Dellivery sandbox te
 ### Verify the deployed host independently
 
 Maintainers can run **Actions → Hosted acceptance → Run workflow** on main after a release. The runner checks ten fresh HTTPS connections from outside the VM, then runs the two-browser journey and all five evaluator outcomes against the deployed host. It creates two disposable sandbox tenants, masks their keys and uploads no customer data. The workflow uses only the configured Relay host. It runs on demand because each run changes sandbox shipments. If the deployment address changes, update the trusted host in the workflow before running it.
+
+### Exotel
+
+The Exotel suite checks the number lookup, authenticated operator request, 60-second wait, cancellation on chat or takeover, Hindi opt-out, Tamil prepaid, keypad ordering, concurrent callbacks, lost acknowledgements and recovery from the encrypted callback queue. With a disposable `EXOTEL_TEST_TMS_KEY`, `node --test test/exotel.test.js` also creates one hosted NDR per Exotel adapter, delivers duplicate confirmations and verifies one matching re-attempt per shipment. Voice v1 checks quoted digits, the flow ID and corrupted callback markers. An unresolved dial hostname leaves the daily reservation available. The Exotel HTTP transport is isolated in both test runs. These checks cannot establish carrier connectivity.
+
+A Voice v1 trial reached a verified handset and invoked the first Gather callback. The call ended before a digit arrived. Relay assigned the shipment to the desk without submitting a booking. The revised flow uses pre-rendered WAV prompts and checks the opening file before dialing. The revised prompts still require a handset test through to a confirmed courier read-back.
+
+Run `BASE_URL=https://relay-ndr.52-172-238-6.sslip.io node scripts/check-voice.js` to download and validate the menu, slot, confirmation and receipt in English, Hindi and Tamil. The probe uses public audio URLs. It cannot dial a phone.
