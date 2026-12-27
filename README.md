@@ -21,7 +21,7 @@ The [public desk](https://relay-ndr.52-172-238-6.sslip.io/) connects directly to
 
 [Retry timeline from CI](docs/images/retry.png) · [Cost and recovery metrics](docs/images/insights.png)
 
-**Switch tenant** connects a separate sandbox key and open AWB. This shows that tenant’s evaluator threads until disconnect, expiry after two hours or an app restart. Never enter production credentials or real customer data.
+**Switch tenant** connects a separate sandbox key and open AWB. This shows that tenant’s evaluator threads until disconnect, expiry after two hours or an app restart. Use **Open customer chat** to copy a single-conversation link for a second device. Disconnecting the tenant revokes its customer links. Never enter production credentials or real customer data.
 
 ## Evaluator
 
@@ -97,6 +97,11 @@ npm run eval
 node scripts/feed-check.js
 ```
 
-The automated suite includes 103 tests, with 54 extra conversation scenarios and 24 voice tests. The inspected sample set matched **300/300** structured outcomes across four languages. The 2,000-event feed produced 2,000 unique conversations after two scans. Modeled messaging cost was **₹2.69 per recovery**. These are known-sample regression checks. The dashboard shows the current inbox's own metrics.
+The automated suite includes 106 tests, with 54 extra conversation scenarios and 24 voice tests. The inspected sample set matched **300/300** structured outcomes across four languages. The 2,000-event feed produced 2,000 unique conversations after two scans. Modeled messaging cost was **₹2.69 per recovery**. These are known-sample regression checks. The dashboard shows the current inbox's own metrics.
 
 For a network test, set `SMOKE_KEY` privately to a fresh [TMS sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) tenant key. `node scripts/feed-check.js --live` performs a read-only scan. `npm run smoke` creates and changes five disposable sandbox shipments. Set `BASE_URL` to the HTTPS deployment to exercise the hosted hooks. See [verification](docs/verification.md) for observed shipment states and caveats.
+
+For two end-to-end checks with **new shipments** use a fresh disposable tenant per command. Each check creates and updates a shipment. Neither script calls a phone.
+
+- `BASE_URL=https://your-trusted-host npm run verify:browser` opens two independent Chrome profiles, passes the case between the operator and customer, changes a proposed slot, reloads and checks the courier directly. The operator supplies the tenant key to the selected host.
+- `npm run verify:polling` launches the protected service on loopback, polls the hosted TMS, waits for the automatic reminder and handoff, then restarts the service before confirmation. It uses temporary encrypted storage and shortened timers.

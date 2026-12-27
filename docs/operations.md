@@ -8,6 +8,8 @@ The protected inbox polls every three minutes. The public desk uses a dedicated 
 
 A 14-day browser cookie selects a private queue of assignments. Each assignment consumes one NDR in a SQLite transaction that also creates the chat. A subsequent scan cannot give that shipment to a second browser. The header counts unassigned records, and desk metrics count assigned records only. The public sandbox has a finite supply. Use a fresh disposable tenant when exhausted. No production traffic should enter this public queue. The protected configuration with TMS_API_KEY and OPS_TOKEN processes every open NDR automatically.
 
+The protected desk accepts operator replies after takeover. Customer choices arrive through the private chat link. On a linked sandbox desk, use **Open customer chat** to share access to only the selected chat. Each link expires with the two-hour session, disconnection, a tenant switch or a server restart. The public assigned queue and protected polling desk keep their original customer URLs across restarts. Anyone holding a link can act as that customer. Production use requires recipient authentication and controlled link delivery.
+
 ## Host procedure
 
 The supplied scripts target a Linux VM with Node 22.16+ in /opt/node, systemd, Nginx and an existing Certbot account. The compiled bundle is platform-independent. Production dependencies are installed on the target. See [Azure telephone configuration](voice.md) before enabling calls. Use a trusted SSH host alias with a verified host key. No credentials belong in this repo.
