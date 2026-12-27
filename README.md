@@ -84,6 +84,12 @@ flowchart LR
 - **Privacy** · No third-party LLM calls or customer prompts. The service derives a tenant-specific suppression identifier. Only an approved phone destination is retained for dialing, encrypted while waiting. AES-256-GCM protects private payloads, including sandbox keys. Request bodies and conversation content stay out of logs. Operator messages are screened for prohibited terms. Keep the encryption key with protected backups.
 - **Limits** · Single-process pilot with a local database. Real WhatsApp delivery, free-form speech recognition, production identity and billing integration are outside the pilot. Free-form language can be misunderstood. Ambiguous changes need a human. An acknowledged delivery action is a proxy until delivery scans arrive.
 
+## AI usage during development
+
+I chose the deployment architecture and directed the rollout on my existing Azure VM. I selected Exotel for outbound calls, set up the trial account and manually tested the call on my verified phone.
+
+I used OpenAI Codex to help structure and write the application code, debug failures and build automated tests.
+
 ## Run it
 
 Use Node 22.16+ or Node 24.
