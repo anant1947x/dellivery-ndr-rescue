@@ -5,9 +5,11 @@ import { Tms } from "../server/tms.js";
 import { createApp } from "../server/app.js";
 import { DispatchQueue } from "../server/queue.js";
 import { example } from "./shipments.js";
-const rows = Array.from({ length: 90 }, (_, i) =>
-  example(i, Date.now(), undefined, ["en", "hi", "ta"][i % 3]),
-);
+// The readiness probe and both Chrome sessions consume separate assignments.
+const rows = Array.from({ length: 180 }, (_, i) => ({
+  ...example(i, Date.now(), undefined, ["en", "hi", "ta"][i % 3]),
+  awb: "DLV" + (784290361 + i * 783),
+}));
 const actions = new Map();
 const send = async (url, { method, headers, body }) => {
   if (url.includes("/ndr?"))

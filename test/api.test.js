@@ -171,6 +171,21 @@ test("assignments survive duplicate scans without exposing another browser’s c
   assert.ok(b.json.cases.every((x) => !ids.has(x.awb)));
   assert.ok(!JSON.stringify(b.json).includes("desk-only"));
 });
+test("an exhausted language queue reports the shortage without inventing a shipment", async (t) => {
+  const { api } = await fixture(t);
+  const { cookie, json } = await api("desk");
+  const result = await api(
+    "desk",
+    { reason: "ADDRESS_ISSUE", lang: "ta" },
+    cookie,
+  );
+  assert.equal(result.status, 409);
+  assert.match(result.json.error, /No matching open shipment/);
+  assert.equal(
+    (await api("desk", null, cookie)).json.cases.length,
+    json.cases.length,
+  );
+});
 test("checking a shipment reads courier state only for the assigned browser and removes private fields", async (t) => {
   const { api } = await fixture(t);
   const a = await api("desk");
