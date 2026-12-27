@@ -13,6 +13,7 @@ import {
   MessageCircle,
   ShieldCheck,
 } from "lucide-react";
+import Voice, { activeVoice } from "./Voice";
 import { actions, date, languages, time, request } from "./model";
 
 export function Avatar({ c }) {
@@ -133,13 +134,31 @@ export function Composer({ c, act, busy, customer = false }) {
         {customer
           ? "Conversation closed"
           : actions[c.outcome] || "Waiting for the transport system"}
+        {customer && !c.suppressed && (
+          <button
+            className="chip"
+            disabled={busy}
+            onClick={() => act("customer", "STOP")}
+          >
+            STOP
+          </button>
+        )}
       </div>
     );
   return (
     <div className="composer">
       {!customer && (
         <div className="suggestions">
-          {c.demo && !c.responded && !human && (
+          {c.demo && c.reminded && !c.responded && !human && !c.voice && (
+            <button
+              className="chip skip"
+              disabled={busy}
+              onClick={() => act("call")}
+            >
+              Start voice call
+            </button>
+          )}
+          {c.demo && !c.responded && !human && !c.voice && (
             <button
               className="chip skip"
               disabled={busy}
@@ -268,8 +287,14 @@ export function Chat({ c, act, busy, back, showDetails }) {
           </button>
         )}
       </div>
-      <Thread c={c} />
-      <Composer key={c.id + c.status} {...{ c, act, busy }} />
+      {activeVoice(c) ? (
+        <Voice key={c.id} {...{ c, act, busy }} />
+      ) : (
+        <>
+          <Thread c={c} />
+          <Composer key={c.id + c.status} {...{ c, act, busy }} />
+        </>
+      )}
     </section>
   );
 }
@@ -278,9 +303,15 @@ export function Customer({ id }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const path = "/chat/" + encodeURIComponent(id);
-  async function sync(text) {
+  const version = useRef(0);
+  const pending = useRef(false);
+  async function sync(payload) {
+    if (!payload && pending.current) return;
+    const n = ++version.current;
     try {
-      setC(await request(path, text ? { text } : undefined));
+      const result = await request(path, payload);
+      if (n !== version.current) return;
+      setC(result);
       setError("");
       return true;
     } catch (e) {
@@ -293,6 +324,17 @@ export function Customer({ id }) {
     const timer = setInterval(() => sync(), 3000);
     return () => clearInterval(timer);
   }, []);
+  async function act(op, t) {
+    if (pending.current) return false;
+    pending.current = true;
+    setBusy(true);
+    try {
+      return await sync(op === "voice" ? { voice: t } : { text: t });
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
   return (
     <main className="customer">
       <section className="chat">
@@ -308,22 +350,15 @@ export function Customer({ id }) {
           </div>
         </div>
         {error && <div className="error">{error}</div>}
-        {c && (
-          <>
-            <Thread c={c} customer />
-            <Composer
-              customer
-              c={c}
-              busy={busy}
-              act={async (op, t) => {
-                setBusy(true);
-                const ok = await sync(t);
-                setBusy(false);
-                return ok;
-              }}
-            />
-          </>
-        )}
+        {c &&
+          (activeVoice(c) ? (
+            <Voice {...{ c, act, busy }} />
+          ) : (
+            <>
+              <Thread c={c} customer />
+              <Composer customer c={c} busy={busy} act={act} />
+            </>
+          ))}
       </section>
     </main>
   );

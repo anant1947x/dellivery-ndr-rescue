@@ -1358,3 +1358,176 @@ label.check {
     font-size: 11px;
   }
 }
+.call-area {
+  display: grid;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  align-items: safe center;
+  justify-items: center;
+  padding: 22px;
+  background: radial-gradient(
+    ellipse at 20% 5%,
+    #29386d 0%,
+    #202c50 50%,
+    #162139 100%
+  );
+  color: white;
+}
+.phone-panel {
+  width: min(100%, 400px);
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  text-align: center;
+}
+.phone-seal {
+  border-radius: 50%;
+  width: 64px;
+  height: 64px;
+  color: #fff;
+  background: #ffffff1a;
+  border: 1px solid #ffffff33;
+  display: grid;
+  place-items: center;
+  margin: 6px;
+}
+.phone-seal svg {
+  height: 29px;
+  width: 29px;
+}
+.pulse {
+  animation: breathing 2s ease infinite;
+}
+@keyframes breathing {
+  0%,
+  100% {
+    box-shadow: 0 0 0 8px #ffffff0b;
+  }
+  50% {
+    box-shadow:
+      0 0 0 14px #ffffff09,
+      0 0 0 27px #ffffff05;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
+.phone-panel h2 {
+  font-size: 26px;
+}
+.phone-panel p {
+  line-height: 1.55;
+  font-size: 14px;
+  color: #e0ebff;
+  max-width: 360px;
+}
+.phone-meta,
+.phone-panel small {
+  font-size: 12px;
+  color: #cbd9ff;
+}
+.dial-options {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+}
+.dial-options button,
+.call-actions button {
+  background: #ffffff0e;
+  border: 1px solid #ffffff2b;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  text-align: left;
+  font-weight: 500;
+  font-size: 13px;
+}
+.dial-options button:hover,
+.call-actions button:hover {
+  background: #ffffff24;
+}
+.dial-options b {
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+  background: #ffffff1e;
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.call-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.call-actions button {
+  height: 42px;
+  justify-content: center;
+  border-radius: 22px;
+  gap: 7px;
+  padding-inline: 18px;
+}
+.call-actions svg {
+  width: 17px;
+  height: 17px;
+}
+.call-actions .pick-up,
+.call-actions .pick-up:hover {
+  background: #0e9777;
+}
+.call-actions .hang-up,
+.call-actions .hang-up:hover {
+  background: #d33b57;
+}
+.voice-btn {
+  color: var(--accent);
+}
+@media (max-width: 1150px) {
+  header {
+    gap: 12px;
+  }
+  .connect span {
+    display: none;
+  }
+  .connect {
+    width: 34px;
+    padding: 0;
+  }
+}
+@media (max-width: 480px) {
+  header {
+    gap: 6px;
+  }
+  .call-area {
+    padding: 13px;
+  }
+  .phone-panel {
+    gap: 9px;
+  }
+  .call-actions button {
+    padding-inline: 13px;
+  }
+  .phone-seal {
+    width: 50px;
+    height: 50px;
+  }
+  .system {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .logo {
+    font-size: 0;
+    gap: 0;
+  }
+  header {
+    padding: 0 8px;
+  }
+}

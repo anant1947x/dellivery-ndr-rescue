@@ -4,6 +4,7 @@ import {
   ChartNoAxesColumn,
   Inbox as InboxIcon,
   Plus,
+  PhoneCall,
   Radio,
   LockKeyhole,
   RefreshCw,
@@ -35,7 +36,7 @@ function App() {
     setError(e.message);
   }
   async function sync() {
-    const n = action.current;
+    const n = ++action.current;
     try {
       const d = await request("/desk");
       if (n !== action.current) return;
@@ -59,6 +60,7 @@ function App() {
     return () => clearInterval(timer);
   }, [epoch]);
   async function pick(id) {
+    ++action.current;
     selected.current = id;
     setOpen(false);
     setMobile(true);
@@ -71,7 +73,7 @@ function App() {
     }
   }
   async function act(op, text, scenario) {
-    if (busy) return false;
+    if (busy || (!scenario && current?.id !== selected.current)) return false;
     setBusy(true);
     setError("");
     action.current++;
@@ -189,6 +191,17 @@ function App() {
                 ? "TMS " + data.feed.state
                 : "Connecting"}
         </span>
+        {demo && (
+          <button
+            className="btn connect voice-btn"
+            title="Voice demo"
+            aria-label="Voice demo"
+            onClick={() => setModal("voice")}
+          >
+            <PhoneCall />
+            <span>Voice demo</span>
+          </button>
+        )}
         {data?.canConnect && (
           <button
             title={linked ? "Disconnect" : "Connect sandbox"}
@@ -267,8 +280,9 @@ function App() {
       {modal === "connect" && (
         <Connect close={() => setModal(false)} link={link} />
       )}
-      {modal === true && (
+      {(modal === true || modal === "voice") && (
         <Scenario
+          voiceDemo={modal === "voice"}
           close={() => setModal(false)}
           create={(s) => act(null, null, s)}
           busy={busy}

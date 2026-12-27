@@ -236,6 +236,15 @@ function Next({ c }) {
   };
   let state = ["Waiting for a reply", "One reminder before handoff"];
   if (c.reminded) state = ["Reminder sent", "Next step · desk handoff"];
+  if (c.voice?.state === "ringing")
+    state = [
+      "Calling customer",
+      c.voice.channel === "phone" ? "Telephone" : "Browser voice",
+    ];
+  if (c.voice?.state === "connected")
+    state = ["Connected", "Voice menu active"];
+  if (c.voice?.state === "returned to chat")
+    state = ["Back in chat", "Waiting for address"];
   if (proposal) state = ["Awaiting confirmation", descriptor[c.draft]];
   if (c.status === "human")
     state = ["Assigned to desk", "Automated replies paused"];
@@ -382,7 +391,7 @@ export function Details({ c, close, open }) {
   );
 }
 
-export function Scenario({ close, create, busy }) {
+export function Scenario({ close, create, busy, voiceDemo }) {
   const [reason, setReason] = useState("CUSTOMER_NOT_REACHABLE"),
     [lang, setLang] = useState("en");
   const [dropAck, setDropAck] = useState(false);
@@ -401,7 +410,7 @@ export function Scenario({ close, create, busy }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          create({ reason, lang, dropAck });
+          create({ reason, lang, dropAck, voiceDemo });
         }}
       >
         <div className="row">
@@ -417,10 +426,11 @@ export function Scenario({ close, create, busy }) {
             <X />
           </button>
         </div>
-        <h2>Simulate a delivery</h2>
+        <h2>{voiceDemo ? "Try an outbound call" : "Simulate a delivery"}</h2>
         <p>
-          Choose a failed attempt. Reply as the customer to see how Relay
-          handles it. Demo writes stay in this browser’s inbox.
+          {voiceDemo
+            ? "Fast-forward through one unanswered reminder. Relay will call this browser and read your choices aloud. No telephone number is dialled."
+            : "Choose a failed attempt. Reply as the customer to see how Relay handles it. Demo writes stay in this browser’s inbox."}
         </p>
         <Select
           label="Failure reason"
@@ -447,7 +457,7 @@ export function Scenario({ close, create, busy }) {
           Relay retry safely in the timeline.
         </p>
         <button className="btn primary" disabled={busy}>
-          Start conversation <ArrowRight />
+          {voiceDemo ? "Start voice demo" : "Start conversation"} <ArrowRight />
         </button>
       </form>
     </dialog>
