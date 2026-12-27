@@ -14,6 +14,8 @@
     "voice:check": "node --env-file-if-exists=.env server/voice-ops.js check",
     "voice:call": "node --env-file-if-exists=.env server/voice-ops.js call",
     "eval": "node scripts/eval.js",
+    "verify:browser": "node scripts/hosted-journey.js",
+    "verify:polling": "node scripts/polling-journey.js",
     "smoke": "node scripts/smoke.js"
   },
   "dependencies": {

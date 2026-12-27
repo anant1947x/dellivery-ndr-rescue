@@ -30,7 +30,7 @@ const app = createApp(service, {
 });
 const port = Number(env.PORT || 3000);
 const server = app.listen(port, env.HOST || "127.0.0.1", () =>
-  console.log("Relay listening on port " + port),
+  console.log("Relay listening on port " + server.address().port),
 );
 setInterval(
   () =>
