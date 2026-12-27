@@ -52,3 +52,7 @@ Both checks require a private `SMOKE_KEY` for a disposable [Dellivery sandbox te
 | --- | --- |
 | `npm run verify:browser` | A new AWB starts in NDR. The desktop links the tenant. A second mobile-sized Chrome profile sees the opener without desk access. Both parties exchange messages under takeover, then the operator resumes automation. Morning changes to evening. No write occurs before confirmation. A page reload preserves the proposal. A duplicate confirmation leaves one matching booking. Desk metrics update. Disconnect revokes both desk and customer access. |
 | `npm run verify:polling` | A new incident appears via pagination in a protected local instance. The real worker runs at its regular five-second cadence with six-second reminder and handoff thresholds. It sends one reminder, then assigns the silent chat to a person. A server restart recovers the same proposal from disk. Two concurrent Hindi confirmations produce one matching TMS event. |
+
+### Verify the deployed host independently
+
+Maintainers can run **Actions → Hosted acceptance → Run workflow** on main after a release. The runner checks ten fresh HTTPS connections from outside the VM, then runs the two-browser journey and all five evaluator outcomes against the deployed host. It creates two disposable sandbox tenants, masks their keys and uploads no customer data. The workflow uses only the configured Relay host. It runs on demand because each run changes sandbox shipments. If the deployment address changes, update the trusted host in the workflow before running it.

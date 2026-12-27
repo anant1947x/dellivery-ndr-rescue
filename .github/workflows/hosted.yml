@@ -1,0 +1,49 @@
+name: Hosted acceptance
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-hosted-acceptance
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_URL: https://relay-ndr.52-172-238-6.sslip.io
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check ten independent public TLS connections
+        run: |
+          success=0
+          for n in {1..10}; do
+            if curl --connect-timeout 5 --max-time 10 --fail --silent --show-error \
+              --output "$RUNNER_TEMP/relay-health" --write-out 'HTTP %{http_code} in %{time_total}s\n' \
+              "$BASE_URL/health" && jq -e '.ok == true' "$RUNNER_TEMP/relay-health" >/dev/null; then
+              success=$((success+1))
+            fi
+            sleep 1
+          done
+          echo "Public HTTPS checks passed $success/10" >> "$GITHUB_STEP_SUMMARY"
+          test "$success" -eq 10
+      - run: npm ci
+      - name: Verify fresh shipments from independent browser sessions and evaluator hooks
+        run: |
+          for command in verify:browser smoke; do
+            key=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 25 \
+              -H 'Content-Type: application/json' --data '{"name":"relay-acceptance"}' \
+              https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants | jq -er '.api_key')
+            test -n "$key"
+            echo "::add-mask::$key"
+            SMOKE_KEY="$key" npm run "$command"
+            echo "Passed $command against a new sandbox tenant" >> "$GITHUB_STEP_SUMMARY"
+          done
