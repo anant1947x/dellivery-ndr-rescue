@@ -1,6 +1,6 @@
 import { digest, Tms, TmsError } from "./tms.js";
 import { begin, receive, operator, tick, flush } from "../agent/flow.js";
-import { demoApi, seed, example } from "./demo.js";
+import { transportFor, seed, example } from "./demo.js";
 
 export class Service {
   constructor(
@@ -91,16 +91,33 @@ export class Service {
       const ctx = {
         now,
         save: this.save,
-        api: c.key ? this.client(c.key) : demoApi,
+        api: c.key ? this.client(c.key) : transportFor(c, now),
       };
       if (this.store.silenced(c.contact) && !c.suppressed) {
         c.suppressed = true;
         c.status = "resolved";
         c.outcome = "opt_out";
+        c.resolved = now;
+        if (c.pending) {
+          c.priorOperation = c.pending;
+          delete c.pending;
+        }
         this.save(c);
       }
-      if (op === "worker") {
-        if (c.pending && c.pending.retryAt !== null && c.pending.retryAt <= now)
+      if (
+        op === "advance" &&
+        c.scope.startsWith("demo:") &&
+        c.status === "active" &&
+        !c.responded
+      ) {
+        tick(c, now, 0, 0);
+      } else if (op === "worker") {
+        if (
+          c.pending &&
+          (!c.suppressed || c.pending.action === "opt_out") &&
+          c.pending.retryAt !== null &&
+          c.pending.retryAt <= now
+        )
           await flush(c, ctx);
         else tick(c, now, this.reminder, this.handoff);
       } else if (op === "customer") await receive(c, text, ctx);

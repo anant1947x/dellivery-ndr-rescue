@@ -1,5 +1,6 @@
+import { Tms } from "./tms.js";
 import { randomUUID } from "node:crypto";
-import { begin, receive, operator, record } from "../agent/flow.js";
+import { begin, receive, record } from "../agent/flow.js";
 import { istDate, validDate } from "../agent/understand.js";
 
 export const demoApi = {
@@ -106,7 +107,9 @@ export async function seed(scope, save, now) {
     const date = nextDate(start);
     if (i === 0) {
       await send(
-        "I was in a meeting and missed the call. Can you try again tomorrow?",
+        "I was in a meeting and missed the call. Can you try again " +
+          (date === istDate(start, 1) ? "tomorrow" : date) +
+          "?",
         start + 60000,
       );
       await send("Evening works best for me", end);
@@ -119,7 +122,7 @@ export async function seed(scope, save, now) {
       );
     } else if (i === 2) await send("ஆன்லைனில் செலுத்தலாமா?", end);
     else if (i === 3) await send("कल दोपहर में भेज दीजिए", end);
-    else if (i === 4 || i === 7 || i === 11 || i === 12 || i === 14) {
+    else if (i === 4 || i === 7) {
       record(c, "Waiting for customer", end);
     } else {
       const req = [
@@ -134,4 +137,24 @@ export async function seed(scope, save, now) {
     }
     save(c);
   }
+}
+
+// Exercise the real retry loop with a simulated transport. The first call mutates the
+// mock courier state then throws, so the client has to replay its idempotency key.
+export function transportFor(c, now) {
+  if (!c.dropAck) return demoApi;
+  const transport = new Tms("simulator-" + c.id, {
+    send: async (url, { headers }) => {
+      const key = headers["Idempotency-Key"];
+      c.attempts = (c.attempts || 0) + 1;
+      if (!c.bookings.includes(key)) {
+        c.bookings.push(key);
+        record(c, "Simulation · courier accepted update", now);
+        throw new Error("Connection dropped after commit");
+      }
+      record(c, "Same key replayed · duplicate prevented", now);
+      return Response.json({ ok: true });
+    },
+  });
+  return { ...demoApi, write: transport.write.bind(transport) };
 }

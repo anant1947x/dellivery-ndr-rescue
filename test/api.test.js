@@ -98,3 +98,42 @@ test("two demo visitors cannot control one another’s threads", async (t) => {
     "operator",
   );
 });
+test("demo failure drill runs the retry path with one logical mutation", async (t) => {
+  const { api } = await fixture(t);
+  const { cookie, json } = await api("desk", {
+    reason: "CUSTOMER_NOT_REACHABLE",
+    lang: "en",
+    dropAck: true,
+  });
+  const p = "desk/" + json.id;
+  await api(p, { op: "customer", text: "tomorrow morning" }, cookie);
+  const result = await api(p, { op: "customer", text: "yes" }, cookie);
+  assert.equal(result.json.writes, 1);
+  assert.equal(result.json.attempts, 2);
+  assert.equal(result.json.outcome, "reattempt");
+});
+test("sandbox desk requires the key, cannot leak into demo, disconnect revokes the session", async (t) => {
+  const { api } = await fixture(t);
+  const { cookie, json } = await api("sandbox", start);
+  const p = "desk/" + json.id;
+  assert.equal((await api(p)).status, 404);
+  assert.equal((await api("chat/" + json.id)).status, 404);
+  const list = await api("desk", null, cookie);
+  assert.equal(list.json.mode, "sandbox");
+  assert.equal(list.json.cases.length, 1);
+  assert.equal((await api(p, { op: "advance" }, cookie)).status, 409);
+  assert.equal((await api(p, null, cookie)).status, 200);
+  await api("sandbox/disconnect", {}, cookie);
+  assert.equal((await api(p, null, cookie)).status, 404);
+});
+test("skip wait demonstrates a single nudge then human ownership", async (t) => {
+  const { api } = await fixture(t);
+  const { cookie, json } = await api("desk", {
+    reason: "ADDRESS_ISSUE",
+    lang: "en",
+  });
+  const skip = () => api("desk/" + json.id, { op: "advance" }, cookie);
+  assert.equal((await skip()).json.reminded, true);
+  assert.equal((await skip()).json.status, "human");
+  assert.equal((await skip()).status, 409);
+});

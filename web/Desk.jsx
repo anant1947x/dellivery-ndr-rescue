@@ -235,6 +235,7 @@ function Next({ c }) {
     rto: "Return to origin",
   };
   let state = ["Waiting for a reply", "One reminder before handoff"];
+  if (c.reminded) state = ["Reminder sent", "Next step · desk handoff"];
   if (proposal) state = ["Awaiting confirmation", descriptor[c.draft]];
   if (c.status === "human")
     state = ["Assigned to desk", "Automated replies paused"];
@@ -322,6 +323,17 @@ export function Details({ c, close, open }) {
           ))}
         </dl>
         <Next c={c} />
+        {c.dropAck && (
+          <div className="drill">
+            {c.attempts
+              ? c.attempts +
+                " attempts · " +
+                c.writes +
+                " courier update" +
+                (c.writes === 1 ? "" : "s")
+              : "Simulation · First response will drop"}
+          </div>
+        )}
       </div>
       <div className="history">
         <div className="row">
@@ -373,6 +385,7 @@ export function Details({ c, close, open }) {
 export function Scenario({ close, create, busy }) {
   const [reason, setReason] = useState("CUSTOMER_NOT_REACHABLE"),
     [lang, setLang] = useState("en");
+  const [dropAck, setDropAck] = useState(false);
   const ref = useRef();
   useEffect(() => {
     ref.current.showModal();
@@ -388,7 +401,7 @@ export function Scenario({ close, create, busy }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          create({ reason, lang });
+          create({ reason, lang, dropAck });
         }}
       >
         <div className="row">
@@ -421,8 +434,98 @@ export function Scenario({ close, create, busy }) {
           set={setLang}
           options={languages}
         />
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={dropAck}
+            onChange={(e) => setDropAck(e.target.checked)}
+          />{" "}
+          Simulate a lost write response
+        </label>
+        <p>
+          The courier accepts the first update but the reply is lost. Watch
+          Relay retry safely in the timeline.
+        </p>
         <button className="btn primary" disabled={busy}>
           Start conversation <ArrowRight />
+        </button>
+      </form>
+    </dialog>
+  );
+}
+
+export function Connect({ close, link }) {
+  const ref = useRef();
+  const [error, setError] = useState(""),
+    [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    ref.current.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      onCancel={(e) => {
+        if (waiting) e.preventDefault();
+        else close();
+      }}
+    >
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fields = new FormData(e.currentTarget);
+          setWaiting(true);
+          try {
+            await link({
+              awb: fields.get("awb").trim(),
+              tms_api_key: fields.get("key").trim(),
+            });
+          } catch (err) {
+            setError(err.message);
+            setWaiting(false);
+          }
+        }}
+      >
+        <div className="row">
+          <span className="sym green">
+            <Radio />
+          </span>
+          <button
+            type="button"
+            className="icon"
+            disabled={waiting}
+            onClick={close}
+            aria-label="Close"
+          >
+            <X />
+          </button>
+        </div>
+        <h2>Connect Dellivery sandbox</h2>
+        <p>
+          Open a shipment with a test tenant key. Confirmed actions update that
+          tenant in the hosted TMS. Use synthetic data only.
+        </p>
+        <label>
+          Sandbox API key
+          <input
+            required
+            type="password"
+            autoComplete="off"
+            name="key"
+            placeholder="Test tenant key"
+          />
+        </label>
+        <label>
+          Open shipment AWB
+          <input required name="awb" autoComplete="off" placeholder="DLV…" />
+        </label>
+        <p>
+          The key is encrypted on the server for retries. Desk access expires in
+          two hours or when you disconnect.
+        </p>
+        {error && <p role="alert">{error}</p>}
+        <button className="btn primary" disabled={waiting}>
+          {waiting ? "Reading shipment…" : "Open sandbox inbox"}
+          <ArrowRight />
         </button>
       </form>
     </dialog>

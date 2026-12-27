@@ -139,13 +139,22 @@ export function Composer({ c, act, busy, customer = false }) {
     <div className="composer">
       {!customer && (
         <div className="suggestions">
+          {c.demo && !c.responded && !human && (
+            <button
+              className="chip skip"
+              disabled={busy}
+              onClick={() => act("advance")}
+            >
+              {c.reminded ? "Skip to handoff" : "Skip to reminder"}
+            </button>
+          )}
           {human ? (
             <button className="as" onClick={() => setAsUser(!asUser)}>
               Reply as {asUser ? "customer" : "operator"}{" "}
               <ChevronDown size={14} />
             </button>
           ) : (
-            <span className="as">Try a reply</span>
+            <span className="as">{c.demo ? "Try a reply" : "Customer"}</span>
           )}
           {(!human || asUser) &&
             [...suggestions(c), "STOP"].map((x) => (

@@ -44,10 +44,10 @@ function summary(c) {
     awb,
     brand,
     reason: reason_code,
-    amount: cod_amount,
+    amount: cod_amount ?? 0,
     attempt: attempt_no,
-    attempted: Date.parse(attempted_at),
-    city: address.city,
+    attempted: attempted_at ? Date.parse(attempted_at) : created,
+    city: address?.city ?? "Unknown",
     item: items?.[0]?.name,
     name: customer.name,
     preview: last?.text,
@@ -62,6 +62,11 @@ function detail(c) {
     proposal: c.draft,
     pending: c.pending?.action,
     suppressed: c.suppressed,
+    demo: c.scope.startsWith("demo:"),
+    reminded: !!c.reminded,
+    dropAck: !!c.dropAck,
+    attempts: c.attempts,
+    writes: c.bookings?.length,
   };
 }
 export function createApp(
@@ -70,6 +75,21 @@ export function createApp(
 ) {
   if (key && !opsToken) throw Error("OPS_TOKEN required for live desk");
   const app = express();
+  // A verified sandbox key grants a temporary browser session for that tenant alone.
+  const sessions = new Map();
+  function session(req) {
+    const id = req.headers.cookie?.match(
+      /(?:^|;\s*)relay_session=([a-f0-9-]{36})(?:;|$)/,
+    )?.[1];
+    const item = sessions.get(id);
+    return item?.expires > Date.now() ? { ...item, id } : null;
+  }
+  const cookieOptions = (req) => ({
+    httpOnly: true,
+    sameSite: "strict",
+    secure: req.secure || req.get("X-Forwarded-Proto") === "https",
+  });
+
   app.disable("x-powered-by");
   app.use((req, res, next) => {
     res.set({
@@ -111,10 +131,36 @@ export function createApp(
       res.json({ messages });
     });
   }
+  if (enableEval && !key && !opsToken) {
+    app.post("/api/sandbox", async (req, res) => {
+      const { awb, tms_api_key: k } = req.body ?? {};
+      if (
+        typeof k !== "string" ||
+        !/^\S{1,512}$/.test(k) ||
+        typeof awb !== "string" ||
+        !/^[-A-Za-z0-9_]{1,80}$/.test(awb)
+      )
+        throw new TmsError(400);
+      const c = await service.startEval(awb, k);
+      for (const [id, s] of sessions)
+        if (s.expires < Date.now()) sessions.delete(id);
+      const id = randomUUID();
+      const maxAge = 7200000;
+      sessions.set(id, { scope: c.scope, expires: Date.now() + maxAge });
+      res.cookie("relay_session", id, { ...cookieOptions(req), maxAge });
+      res.json({ id: c.id });
+    });
+    app.post("/api/sandbox/disconnect", (req, res) => {
+      sessions.delete(session(req)?.id);
+      res.clearCookie("relay_session", cookieOptions(req));
+      res.json({ ok: true });
+    });
+  }
   // A random 122-bit capability is shared in the URL fragment, never an AWB or phone.
   app.all("/api/chat/:id", async (req, res) => {
     let c = service.store.get(req.params.id);
-    if (!c || c.scope.startsWith("eval:")) throw new TmsError(404);
+    if (!c || (c.scope.startsWith("eval:") && session(req)?.scope !== c.scope))
+      throw new TmsError(404);
     if (req.method === "POST") {
       if (!cleanText(req.body?.text)) throw new TmsError(400);
       c = (await service.change(c.scope, c.id, "customer", req.body.text)).c;
@@ -137,6 +183,7 @@ export function createApp(
     if (req.method === "POST" && !req.is("application/json"))
       throw new TmsError(400);
     if (key) req.scope = "live:" + digest(key);
+    else if (session(req)) req.scope = session(req).scope;
     else {
       let visitor = req.headers.cookie?.match(
         /(?:^|;\s*)relay=([a-f0-9-]{36})(?:;|$)/,
@@ -144,8 +191,7 @@ export function createApp(
       if (!visitor) {
         visitor = randomUUID();
         res.cookie("relay", visitor, {
-          httpOnly: true,
-          sameSite: "strict",
+          ...cookieOptions(req),
           maxAge: 86400000,
         });
       }
@@ -159,7 +205,8 @@ export function createApp(
     res.json({
       cases,
       cost,
-      mode: key ? "live" : "demo",
+      mode: key ? "live" : session(req) ? "sandbox" : "demo",
+      canConnect: enableEval && !key && !opsToken,
       feed: key ? service.feed : { state: "simulated" },
     });
   });
@@ -171,17 +218,25 @@ export function createApp(
   app.post("/api/desk", async (req, res) => {
     const { reason, lang } = req.body ?? {};
     if (
-      key ||
+      !req.scope.startsWith("demo:") ||
       !reasons.includes(reason) ||
       !["en", "hi", "hinglish", "ta"].includes(lang)
     )
       throw new TmsError(400);
-    res.json(detail(service.example(req.scope, reason, lang)));
+    const c = service.example(req.scope, reason, lang);
+    if (req.body.dropAck === true) {
+      c.dropAck = true;
+      c.bookings = [];
+      service.save(c);
+    }
+    res.json(detail(c));
   });
   app.post("/api/desk/:id", async (req, res) => {
     const { op, text } = req.body ?? {};
     if (
-      !["take", "release", "send", "customer", "close"].includes(op) ||
+      !["take", "release", "send", "customer", "close", "advance"].includes(
+        op,
+      ) ||
       (["customer", "send"].includes(op) && !cleanText(text))
     )
       throw new TmsError(400);

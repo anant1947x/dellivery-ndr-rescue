@@ -12,7 +12,7 @@ import {
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
 import "./style.css";
-import { Inbox, Scenario, Details } from "./Desk";
+import { Inbox, Scenario, Details, Connect } from "./Desk";
 import { Chat, Customer } from "./Chat";
 import Insights, { Metrics } from "./Insights";
 import { request } from "./model";
@@ -38,7 +38,9 @@ function App() {
       const d = await request("/desk");
       if (n !== action.current) return;
       setData(d);
-      const id = selected.current || d.cases[0]?.id;
+      const id = d.cases.some((x) => x.id === selected.current)
+        ? selected.current
+        : d.cases[0]?.id;
       if (!id) return;
       selected.current = id;
       const c = await request("/desk/" + id);
@@ -96,6 +98,23 @@ function App() {
     }
   }
   const demo = data?.mode === "demo";
+  const linked = data?.mode === "sandbox";
+  async function link(payload) {
+    const result = await request(
+      payload ? "/sandbox" : "/sandbox/disconnect",
+      payload || {},
+    );
+    action.current++;
+    selected.current = result.id;
+    setModal(false);
+    setView("desk");
+    setMobile(!!result.id);
+    setOpen(false);
+    setCurrent(null);
+    setData(null);
+    setError("");
+    await sync();
+  }
   if (!data && error === "Authentication required")
     return (
       <div className="login">
@@ -160,10 +179,33 @@ function App() {
           }
         >
           <i />
-          {demo ? "Demo mode" : data ? "TMS " + data.feed.state : "Connecting"}
+          {linked
+            ? "Sandbox connected"
+            : demo
+              ? "Demo mode"
+              : data
+                ? "TMS " + data.feed.state
+                : "Connecting"}
         </span>
+        {data?.canConnect && (
+          <button
+            title={linked ? "Disconnect" : "Connect sandbox"}
+            aria-label={linked ? "Disconnect" : "Connect sandbox"}
+            className="btn connect"
+            onClick={() =>
+              linked ? link().catch(report) : setModal("connect")
+            }
+          >
+            <Radio />
+            <span>{linked ? "Disconnect" : "Connect sandbox"}</span>
+          </button>
+        )}
         {demo ? (
-          <button className="primary btn create" onClick={() => setModal(true)}>
+          <button
+            aria-label="New simulation"
+            className="primary btn create"
+            onClick={() => setModal(true)}
+          >
             <Plus />
             <span>New simulation</span>
           </button>
@@ -189,7 +231,12 @@ function App() {
           <Metrics {...data} />
           {view === "desk" ? (
             <main className="workspace">
-              <Inbox cases={data.cases} selected={current?.id} onPick={pick} />
+              <Inbox
+                key={data.mode}
+                cases={data.cases}
+                selected={current?.id}
+                onPick={pick}
+              />
               {current ? (
                 <>
                   <Chat
@@ -215,7 +262,10 @@ function App() {
           )}
         </>
       )}
-      {modal && (
+      {modal === "connect" && (
+        <Connect close={() => setModal(false)} link={link} />
+      )}
+      {modal === true && (
         <Scenario
           close={() => setModal(false)}
           create={(s) => act(null, null, s)}
