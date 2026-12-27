@@ -40,7 +40,7 @@ The second call waits for the agent and any immediate write attempts. A suppress
 flowchart LR
   T[Hosted TMS] -->|Open NDR pages or AWB| S[Orchestrator]
   S <--> C[Customer chat]
-  S -->|Silence after one reminder| V[Browser call or consented Twilio call]
+  S -->|Silence after one reminder| V[Browser call or consented Azure call]
   V -->|Keypad and read-back| A
   S <--> O[Ops desk]
   S --> A[Local multilingual agent]
@@ -52,7 +52,7 @@ flowchart LR
 
 - **Ingestion** · The public queue scans every five minutes. A protected desk polls every three minutes, follows the actual next page and deduplicates by tenant and NDR. A full rescan repairs gaps caused by changing pages. On-demand eval lookups query the supplied tenant directly.
 - **Understanding** · A small local nearest-neighbour classifier compares character trigrams against hand-written intent examples. Script detection, safety rules, slot extraction, address parsing and explicit confirmation constrain actions. Low-confidence input redirects to delivery. See [understanding](agent/understand.js), [dialogue policy](agent/flow.js) and [brand rules](agent/brands.js).
-- **Outbound voice** · The public desk runs an interactive browser call with spoken prompts and keypad choices. Private polling deployments support consented Twilio calls with signed callbacks. The live phone provider is off on the public desk. [Configuration and safety](docs/voice.md).
+- **Outbound voice** · The public desk supports spoken browser calls and keypad choices. The server also supports Azure Call Automation with Teams Phone, signed callbacks and a limit of one telephone attempt per consenting number in 24 hours. Telephone dialing is disabled on this deployment pending a licensed route. [Configuration and safety](docs/voice.md).
 - **Write safety** · Turns are serialised per contact. The encrypted row stores the confirmed body and a stable key before the first POST. A restart can resume that operation. Network failures and 5xx responses back off with jitter. HTTP 429 respects Retry-After. A rolling quota covers reads, writes and retries. An unverified write goes to review, with no success promise.
 - **Privacy** · No third-party LLM calls or customer prompts. The service derives a tenant-specific suppression identifier. Only an approved phone destination is retained for dialing, encrypted while waiting. AES-256-GCM protects private payloads, including sandbox keys. Request bodies and conversation content stay out of logs. Operator messages are screened for prohibited terms. Keep the encryption key with protected backups.
 - **Limits** · Single-process pilot with a local database. Real WhatsApp delivery, free-form speech recognition, production identity and billing integration are outside the pilot. Free-form language can be misunderstood. Ambiguous changes need a human. An acknowledged delivery action is a proxy until delivery scans arrive.
@@ -83,7 +83,7 @@ docker run --rm -p 127.0.0.1:3000:3000 -v relay-state:/app/data -e ENABLE_EVAL=t
 | `TMS_API_KEY` and `OPS_TOKEN` | Enable a protected polling desk instead of public assignments. Enter the operator token at sign-in |
 | `DATA_DIR` and `STATE_SECRET` | Persistent storage path and stable secret. A private key file is generated if the secret is omitted |
 | `REMINDER_MINUTES`, `HANDOFF_MINUTES` | Default 30 minutes each. Only customers with no response receive a reminder |
-| `VOICE_ENABLED` | Off by default. See [telephone setup](docs/voice.md) for Twilio, consent and callbacks |
+| `VOICE_PROVIDER=azure`, `VOICE_ENABLED` | Telephone dialing defaults to off. See [Azure setup](docs/voice.md) for the preflight check, operator command, consent and callbacks |
 | `COST_PER_MESSAGE` | Assumed ₹0.60 outbound messaging cost |
 | `HOST`, `PORT` | Defaults to 127.0.0.1 and 3000 outside Docker |
 
@@ -97,6 +97,6 @@ npm run eval
 node scripts/feed-check.js
 ```
 
-The automated suite includes 91 tests, with 54 extra conversation scenarios and 12 voice tests. The inspected sample set matched **300/300** structured outcomes across four languages. The 2,000-event feed produced 2,000 unique conversations after two scans. Modeled messaging cost was **₹2.69 per recovery**. These are known-sample regression checks. The dashboard shows the current inbox's own metrics.
+The automated suite includes 103 tests, with 54 extra conversation scenarios and 24 voice tests. The inspected sample set matched **300/300** structured outcomes across four languages. The 2,000-event feed produced 2,000 unique conversations after two scans. Modeled messaging cost was **₹2.69 per recovery**. These are known-sample regression checks. The dashboard shows the current inbox's own metrics.
 
 For a network test, set `SMOKE_KEY` privately to a fresh [TMS sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) tenant key. `node scripts/feed-check.js --live` performs a read-only scan. `npm run smoke` creates and changes five disposable sandbox shipments. Set `BASE_URL` to the HTTPS deployment to exercise the hosted hooks. See [verification](docs/verification.md) for observed shipment states and caveats.
