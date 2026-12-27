@@ -187,7 +187,12 @@ export async function receive(c, raw, ctx) {
     delete c.draft;
     return reply("policy");
   }
-  if (c.draft && yes(text)) {
+  const confirmPayment =
+    c.draft?.action === "prepaid" &&
+    /^(?:yes[ ,]+(?:please )?send (?:it|the link|the payment link)|haan[ ,]+(?:link )?bhej(?:o| do)|हाँ लिंक भेज दो|ஆம் அனுப்பவும்)[ .!।]*$/i.test(
+      text,
+    );
+  if (c.draft && (yes(text) || confirmPayment)) {
     if (c.draft.action === "reattempt" && !validDate(c.draft.body.date, now)) {
       delete c.draft;
       return reply("invalid");
@@ -207,6 +212,9 @@ export async function receive(c, raw, ctx) {
   const sched = schedule(text, now);
   // Do not interpret a rejected slot or a payment preference as refusing the parcel.
   const negatedTime =
+    /\b(?:not (?:available|free|at home|possible|there)|unavailable|out of town|won't be (?:at )?home|can't (?:receive|accept|collect)|cannot (?:receive|accept|collect)|won't work|doesn't work|not going to be home|not going to work|ghar (?:par |pe )?(?:nahi|nhi))\b|उपलब्ध नहीं|घर पर नहीं|வீட்டில் இல்லை|முடியாது/i.test(
+      text,
+    ) ||
     /(?:not|no|can't|cannot|don't|won't|nahi|nhi|mat) (?:do |want |come |make it |deliver |deliver on )?(?:today|tomorrow|kal|aaj|the morning|morning|evening|afternoon|subah|shaam|monday|sunday)|(?:morning|evening|afternoon|today|tomorrow|kal|aaj|subah|shaam) (?:won't|doesn't|does not|nahi|nhi|mat)\b|(?:कल|आज|सुबह|शाम|दोपहर) (?:मत|नहीं)|(?:நாளை|மாலை|காலை) வேண்டாம்/i.test(
       text,
     );
@@ -228,7 +236,17 @@ export async function receive(c, raw, ctx) {
       return reply("change");
     }
   }
-  if (negative(text) || (!negatedTime && kind === "change")) {
+  const alternativeSlot =
+    kind === "change" &&
+    sched.date &&
+    sched.slot &&
+    /(?:don't cancel|do not cancel|no online|no prepaid|no link|cancel mat|रद्द मत)[, .]+.*(?:try|deliver|bring|pay cash|come|bhej|आना)/i.test(
+      text,
+    );
+  if (
+    negative(text) ||
+    (!negatedTime && kind === "change" && !alternativeSlot)
+  ) {
     delete c.partial;
     return reply("change");
   }
@@ -270,6 +288,20 @@ export async function receive(c, raw, ctx) {
     )
       return handoff();
     const old = prior?.action === "address_update" ? prior.body : {};
+    const pinCorrection = /(?:pin\s*(?:code)?|postal code|पिन|பின்)/i.test(text);
+    const invalidatesPin =
+      (pinCorrection && !/\d/.test(text)) ||
+      (old.pincode &&
+        /^(?:(?:no|sorry|actually|change it to|it's)[, ]+)?\d{1,4}[.! ]*$/i.test(
+          text,
+        ));
+    if (invalidatesPin && old.line1) {
+      c.partial = {
+        action: "address_update",
+        body: { ...old, pincode: undefined },
+      };
+      return reply("pin");
+    }
     if ((text.match(/\b\d{6}\b/g) || []).length > 1) {
       c.partial = {
         action: "address_update",
@@ -279,6 +311,30 @@ export async function receive(c, raw, ctx) {
     }
     const body = { ...parseAddress(text, old), city: c.event.address.city };
     c.partial = { action: "address_update", body };
+    if (
+      /^(?:(?:is|was) )?(?:wrong|incorrect|missing|unknown|none|not sure|galat(?: hai)?|गलत|தவறு)[.!, ]*$/i.test(
+        body.landmark || "",
+      )
+    ) {
+      delete body.landmark;
+      return reply("landmark");
+    }
+    if (
+      prior?.action === "address_update" &&
+      old.line1 &&
+      old.landmark &&
+      old.pincode &&
+      body.line1 === old.line1 &&
+      body.landmark === old.landmark &&
+      body.pincode === old.pincode
+    ) {
+      if (/landmark|land mark|लैंडमार्क|அடையாளம்/i.test(text)) {
+        delete body.landmark;
+        return reply("landmark");
+      }
+      delete c.partial;
+      return reply("ADDRESS_ISSUE");
+    }
     if (body.pincode && !/^[1-9]\d{5}$/.test(body.pincode)) {
       delete body.pincode;
       record(c, "Invalid PIN length", now);

@@ -168,6 +168,9 @@ export const policy = (s) =>
     s,
   );
 export const yes = (s) =>
+  /^(?:yes[ ,]+(?:that's fine|that is fine|that works|sounds good|please do|that's right|go for it|thanks|thank you)|ok(?:ay)?[ ,]+(?:please do|thanks|thank you|fine|great)|haan[ ,]+(?:kar dena|kardo|kar dijiye|kar do please)|हाँ कर देना|जी कर दीजिए|ठीक है कर दीजिए|ஆமாம் சரி|ஆம் உறுதி செய்கிறேன்)[ .!।👍]*$/iu.test(
+    s.trim(),
+  ) ||
   /^(?:yes i confirm|i confirm|confirmed thanks|ok done|okay thanks|yes that works|yes that works for me|yes that is (?:right|correct)|sounds good to me|please confirm|book it|yes do that|yes book it|haan kar dijiye|haan bilkul sahi hai|haan theek hai|haan thik hai|kar dijiye|pakka|sahi hain|thik hai|ji haan|जी बिलकुल|बिल्कुल सही|हां कर दो|हाँ कर दो|सही है जी|पुष्टि करता हूँ|சரி சரி|சரி தான்|சரி அனுப்பவும்|உறுதி செய்கிறேன்|aama|seri|okay sure)(?:[.!, ।]*)$|^(?:yes|y|yep|yeah|sure|correct|right|ok(?:ay)?|confirm(?:ed)?|go ahead|do it|proceed|absolutely|sounds good|perfect|works for me|that'?s (?:right|correct)|haan+|han|ha|ji|bilkul|sahi|theek|thik|kar do|हाँ|हां|जी|ठीक|सही|पक्का|जी हाँ|कर दीजिए|ஆம்|ஆமாம்|சரி|உறுதி|சரி செய்)(?:[ ,.!।✅👍]*(?:yes|please|correct|ok|go ahead|do it|proceed|confirm(?:ed)?|that'?s (?:right|correct)|book it|sahi hai|bilkul|theek hai|thik hai|kar do|ji|हाँ|हां|जी|सही है|ठीक है|कर दीजिए|சரி|செய்யுங்கள்|தான்))*[ ,.!।✅👍]*$|^(?:👍|✅|sahi hai|theek hai|ठीक है|சரி தான்)$/iu.test(
     s.trim(),
   );
@@ -178,6 +181,20 @@ export const negative = (s) =>
 export function intent(s) {
   if (stop(s)) return "opt_out";
   if (policy(s)) return "policy";
+  // A question about a return, or a payment link the customer already has,
+  // is not a request to trigger the operation.
+  if (
+    /\b(?:if (?:i|we|you)|what (?:if|happens)|how (?:can|do) i|how to|why (?:is|did|was)|is it possible to)\b.*\b(?:return|cancel|rto)\b|\b(?:return|cancellation) policy\b/i.test(
+      s,
+    )
+  )
+    return "change";
+  if (
+    /\b(?:already (?:have|got|received)|don't send|dont send|do not send|no need (?:to |for )?|don't need|do not need|skip|not interested in|never send|not using|not paying|not (?:by|via))\b.*\b(?:link|pay|online|upi|prepaid|card|qr)\b|\b(?:link|online|upi|prepaid) (?:nahi|nhi|mat|nahin)\b|लिंक (?:नहीं|मत)|இணைப்பு வேண்டாம்/i.test(
+      s,
+    )
+  )
+    return "change";
   if (
     /already paid|payment (?:was )?(?:done|made)|paid already|paise de diye|पहले ही भुगतान|பணம் செலுத்திவிட்டேன்|wrong (?:person|number)|galat number|गलत नंबर|தவறான எண்|fraud|scam/i.test(
       s,

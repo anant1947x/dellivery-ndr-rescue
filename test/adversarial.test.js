@@ -184,3 +184,66 @@ test("next year inference applies only at the year boundary", () => {
     "2027-01-01",
   );
 });
+for (const text of [
+  "I am not available tomorrow morning",
+  "Tomorrow evening won't work",
+  "kal subah ghar pe nahi hoon",
+  "कल सुबह घर पर नहीं हूँ",
+  "நாளை மாலை முடியாது",
+  "don't send me a payment link",
+  "I already have the payment link",
+  "no need to pay online",
+  "what if I return it?",
+  "can you do 3-5 pm tomorrow",
+]) {
+  test("clarify rather than commit · " + text, async () => {
+    const { send, writes } = fixture();
+    await send(text, "Yes");
+    assert.equal(writes.length, 0);
+  });
+}
+test("disputed address fields invalidate the old proposal", async () => {
+  for (const change of [
+    "No, the PIN is wrong",
+    "actually 1234",
+    "landmark is wrong",
+    "wait",
+    "no, that's not it",
+  ]) {
+    const { send, writes } = fixture("ADDRESS_ISSUE");
+    await send("Flat 1, Lake Road near Park, 400013", change, "yes");
+    assert.equal(writes.length, 0, change);
+  }
+});
+test("a corrected PIN preserves only the customer's undisputed address fields", async () => {
+  const { send, writes } = fixture("ADDRESS_ISSUE");
+  await send(
+    "Flat 1, Lake Road near Park, 400013",
+    "No, the PIN is wrong",
+    "400014",
+    "yes that's fine",
+  );
+  assert.equal(writes[0]?.pincode, "400014");
+  assert.equal(writes[0]?.landmark, "Park");
+});
+test("confirmation is tied to the proposed action", async () => {
+  for (const [text, expected] of [
+    ["send a link", "prepaid"],
+    ["return it", undefined],
+  ]) {
+    const { send, writes } = fixture("COD_NOT_READY");
+    await send(text, "yes, send it");
+    assert.equal(writes[0]?.action, expected);
+  }
+});
+test("explicit alternatives and colloquial confirmations can rescue a slot", async () => {
+  for (const text of [
+    "No online, will pay cash tomorrow morning",
+    "Don't cancel, please try tomorrow morning",
+    "Tomorrow between 9-11 am",
+  ]) {
+    const { send, writes } = fixture();
+    await send(text, "haan kar dena");
+    assert.equal(writes[0]?.slot, "morning", text);
+  }
+});

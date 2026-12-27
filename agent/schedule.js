@@ -55,6 +55,15 @@ export function schedule(text, now) {
   const dates = new Set(),
     slots = new Set();
   let uncertain = false;
+  // An interval ending in am/pm is not a day-month pair. Compare both
+  // endpoints and ask for a slot when the interval crosses a boundary.
+  x = x.replace(
+    /\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*([ap])\.?m\b/g,
+    (_, start, end, period) => {
+      if (+start > +end && +start !== 12) uncertain = true;
+      return start + period + "m " + end + period + "m";
+    },
+  );
   x = x.replace(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/g, (_, y, m, d) => {
     dates.add(calendar(+d, +m, y, now));
     return " ";
