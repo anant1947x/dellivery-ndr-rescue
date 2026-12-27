@@ -40,9 +40,30 @@ export class Store {
    CREATE TABLE IF NOT EXISTS phone_routes (
      route TEXT PRIMARY KEY, lastAttempt INTEGER NOT NULL, blocked INTEGER DEFAULT 0
    );
+   CREATE TABLE IF NOT EXISTS voice_events (
+     id TEXT PRIMARY KEY, created INTEGER NOT NULL, payload BLOB
+   );
+   CREATE INDEX IF NOT EXISTS voice_pending ON voice_events(created) WHERE payload IS NOT NULL;
   `);
     this.upsert = this.db.prepare(`INSERT INTO cases VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET suppressed=excluded.suppressed, due=excluded.due, updated=excluded.updated,payload=excluded.payload`);
+  }
+  enqueueVoice(event, step, now) {
+    const id = digest(step.leg + "/" + event);
+    this.db
+      .prepare("INSERT OR IGNORE INTO voice_events VALUES (?,?,?)")
+      .run(id, now, this.encode({ id, step }));
+  }
+  pendingVoice() {
+    return this.db
+      .prepare(
+        "SELECT id,payload FROM voice_events WHERE payload IS NOT NULL ORDER BY created,rowid LIMIT 64",
+      )
+      .all()
+      .map((row) => this.decode(row));
+  }
+  completeVoice(id) {
+    this.db.prepare("UPDATE voice_events SET payload=NULL WHERE id=?").run(id);
   }
   reserveNumber(number, now) {
     const route = createHmac("sha256", this.key).update(number).digest("hex");
@@ -133,6 +154,9 @@ export class Store {
     );
   }
   prune(now) {
+    this.db
+      .prepare("DELETE FROM voice_events WHERE created<?")
+      .run(now - 86400000);
     this.db
       .prepare("DELETE FROM cases WHERE scope LIKE 'demo:%' AND updated<?")
       .run(now - 86400000 * 2);

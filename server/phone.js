@@ -4,9 +4,11 @@ import { voiceView, inCall } from "../agent/voice.js";
 
 import { normalizeNumber } from "./numbers.js";
 import { azureProvider, registerAzure } from "./azure-voice.js";
+import { exotelProvider, registerExotel } from "./exotel-voice.js";
 // No number or callback address is ever taken from a public HTTP request.
 export function phoneProvider(env, client) {
   if (env.VOICE_ENABLED !== "true") return null;
+  if (env.VOICE_PROVIDER === "exotel") return exotelProvider(env, client);
   if (env.VOICE_PROVIDER === "azure") return azureProvider(env, client);
   if (env.VOICE_PROVIDER && env.VOICE_PROVIDER !== "twilio")
     throw Error("Unsupported voice provider");
@@ -100,6 +102,7 @@ export function phoneProvider(env, client) {
 export function registerPhone(app, service) {
   const provider = service.phone;
   if (!provider) return;
+  if (provider.name === "exotel") return registerExotel(app, service);
   if (provider.name === "azure") return registerAzure(app, service);
   app.post(
     "/api/voice/twilio/:id/:leg/:step",

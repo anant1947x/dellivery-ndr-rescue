@@ -155,11 +155,13 @@ export function createApp(
   registerPhone(app, service);
   if (
     queue &&
-    service.phone?.name === "azure" &&
+    ["azure", "exotel"].includes(service.phone?.name) &&
     pilotToken?.length >= 32 &&
     service.phone.allowed(pilotTo)
   ) {
-    app.post("/api/voice/pilot", async (req, res) => {
+    const paths = ["/api/voice/pilot"];
+    if (service.phone.name === "exotel") paths.push("/api/voice/arm");
+    app.post(paths, async (req, res) => {
       if (!safeEqual(req.get("Authorization") || "", "Bearer " + pilotToken))
         throw new TmsError(403);
       const id = req.body?.conversation_id;
@@ -169,7 +171,12 @@ export function createApp(
         Object.keys(req.body).length !== 1
       )
         throw new TmsError(400);
-      const state = await service.pilot(id, pilotTo, queue.tenant);
+      const state = await service.pilot(
+        id,
+        pilotTo,
+        queue.tenant,
+        req.path === "/api/voice/arm",
+      );
       res.status(202).json({ state });
     });
   }

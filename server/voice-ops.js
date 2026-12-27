@@ -1,4 +1,9 @@
 import { azureSettings, issuer } from "./azure-voice.js";
+import {
+  exotelSettings,
+  checkExoPhone,
+  checkExotelHost,
+} from "./exotel-voice.js";
 import { normalizeNumber } from "./numbers.js";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
@@ -31,12 +36,15 @@ export async function voiceOps(
   env,
   request = fetch,
   print = console.log,
+  resolve,
 ) {
   const [command, id, confirm] = args;
   const pilot = !env.TMS_API_KEY;
-  if (command === "call") {
+  const exotel = env.VOICE_PROVIDER === "exotel";
+  if (command === "call" || command === "arm") {
     if (
       !pilot ||
+      (command === "arm" && !exotel) ||
       args.length !== 3 ||
       confirm !== "--confirm-call" ||
       !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)
@@ -50,8 +58,10 @@ export async function voiceOps(
     print("Use voice:check to inspect configuration without placing a call.");
     return 2;
   }
-  const { missing, allowed, base } = azureSettings(env);
-  if (env.VOICE_PROVIDER !== "azure") missing.push("VOICE_PROVIDER=azure");
+  const config = exotel ? exotelSettings(env) : azureSettings(env);
+  const { missing, allowed, base } = config;
+  if (!exotel && env.VOICE_PROVIDER !== "azure")
+    missing.push("VOICE_PROVIDER=azure or exotel");
   if (env.VOICE_ENABLED !== "true") missing.push("VOICE_ENABLED=true");
   if (pilot) {
     if (!env.DESK_TMS_KEY) missing.push("DESK_TMS_KEY");
@@ -60,12 +70,27 @@ export async function voiceOps(
     if (!(env.VOICE_PILOT_TOKEN?.length >= 32))
       missing.push("VOICE_PILOT_TOKEN (32+ characters)");
   } else if (!env.OPS_TOKEN) missing.push("OPS_TOKEN");
-  const keysOK = await checkSigningKeys(request).catch(() => false);
-  print(
-    keysOK
-      ? "Microsoft callback signing keys reachable."
-      : "Microsoft callback signing keys unavailable or unexpected.",
-  );
+  const keysOK = await (
+    exotel ? checkExoPhone(config, request) : checkSigningKeys(request)
+  ).catch(() => false);
+  if (exotel && !(await checkExotelHost(config, resolve)))
+    missing.push(
+      "Exotel calling hostname unavailable. Check the region and API product.",
+    );
+  if (exotel)
+    print(
+      keysOK
+        ? "Voice-enabled ExoPhone found. Verify remaining free trial credit and " +
+            (config.flow ? "App Bazaar flow" : "Legs v2 access") +
+            " in Exotel."
+        : "Could not verify a voice-enabled ExoPhone. Check trial access, region and API credentials.",
+    );
+  else
+    print(
+      keysOK
+        ? "Microsoft callback signing keys reachable."
+        : "Microsoft callback signing keys unavailable or unexpected.",
+    );
   if (missing.length)
     print("Missing or invalid settings\n  " + missing.join("\n  "));
   if (missing.length || !keysOK) {
@@ -79,19 +104,30 @@ export async function voiceOps(
     return 0;
   }
   try {
-    const res = await request(base + "/api/voice/pilot", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + env.VOICE_PILOT_TOKEN,
+    const res = await request(
+      base + (command === "arm" ? "/api/voice/arm" : "/api/voice/pilot"),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + env.VOICE_PILOT_TOKEN,
+        },
+        body: JSON.stringify({ conversation_id: id }),
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
       },
-      body: JSON.stringify({ conversation_id: id }),
-      redirect: "error",
-      signal: AbortSignal.timeout(15000),
-    });
-    if (res.status === 202 && (await res.json()).state === "ringing") {
+    );
+    const state = res.status === 202 ? (await res.json()).state : null;
+    if (command === "arm" && state === "armed") {
       print(
-        "Azure accepted the call request. Watch the shipment timeline for an answer and check TMS status after confirmation.",
+        "One Exotel call scheduled after 60 seconds of silence. Reply or take over to cancel.",
+      );
+      return 0;
+    }
+    if (state === "ringing") {
+      print(
+        (exotel ? "Exotel" : "Azure") +
+          " accepted the call request. Watch the shipment timeline for an answer and check TMS status after confirmation.",
       );
       return 0;
     }

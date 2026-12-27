@@ -48,12 +48,18 @@ export class Service {
     }
   }
   save = (c) => {
+    if (c.callAt && !eligible(c)) {
+      delete c.callAt;
+      delete c.destination;
+      record(c, "Scheduled phone call cancelled", this.clock());
+    }
     if (
       !inCall(c) &&
       (c.responded || c.suppressed || c.status !== "active" || c.voice)
     )
       delete c.destination;
     const due =
+      c.callAt ??
       c.voice?.hangAt ??
       (c.pending
         ? c.pending.retryAt
@@ -97,17 +103,29 @@ export class Service {
     if (c.key) return this.client(c.key);
     throw new TmsError(409);
   }
-  async pilot(id, number, tenant) {
+  async pilot(id, number, tenant, arm = false) {
     const initial = this.store.get(id);
     if (!initial?.scope.startsWith("desk:" + tenant + ":") || !initial.key)
       throw new TmsError(404);
-    if (this.phone?.name !== "azure" || !this.phone.allowed(number))
+    if (
+      !["azure", "exotel"].includes(this.phone?.name) ||
+      !this.phone.allowed(number)
+    )
       throw new TmsError(403);
     return this.lock(initial.contact, async () => {
       const c = this.store.get(id);
-      if (!eligible(c, true) || this.store.silenced(c.contact))
+      if (c.callAt || !eligible(c, true) || this.store.silenced(c.contact))
         throw new TmsError(409);
       c.destination = normalizeNumber(number);
+      if (arm) {
+        if (!this.phone.testAllowed?.(c.destination)) throw new TmsError(403);
+        const now = this.clock();
+        if (!c.reminded) tick(c, now, 0, this.handoff);
+        c.callAt = now + 60000;
+        record(c, "Exotel call scheduled after 60 seconds of silence", now);
+        this.save(c);
+        return "armed";
+      }
       await this.launch(c, this.clock(), "phone", true);
       this.save(c);
       if (!c.voice?.sid) throw new TmsError(c.voice ? 503 : 409);
@@ -119,6 +137,17 @@ export class Service {
     if (!eligible(c, manual)) throw new TmsError(409);
     if (channel === "phone") {
       if (!this.phone?.allowed(c.destination)) throw new TmsError(403);
+      if (this.phone.ready && !(await this.phone.ready())) {
+        c.status = "human";
+        delete c.destination;
+        record(
+          c,
+          "Carrier endpoint unavailable before dial · assigned to desk",
+          now,
+        );
+        this.save(c);
+        return;
+      }
       route = this.store.reserveNumber(c.destination, now);
       if (!route) {
         c.status = "human";
@@ -141,6 +170,8 @@ export class Service {
       });
       if (this.phone.name === "azure")
         record(c, "Azure Call Automation · Teams Phone", now);
+      if (this.phone.name === "exotel")
+        record(c, "Exotel · outbound phone call", now);
     }
     // Persist before the provider call. An ambiguous dial result must never redial.
     this.save(c);
@@ -178,6 +209,30 @@ export class Service {
       await this.suppress(other, now);
     }
   };
+  async drainVoice() {
+    if (this.phone?.name !== "exotel" || this.processingVoice) return;
+    this.processingVoice = true;
+    try {
+      for (;;) {
+        const batch = this.store.pendingVoice();
+        if (!batch.length) break;
+        await Promise.all(
+          batch.map(async ({ id, step }) => {
+            await this.phoneEvent(
+              step.id,
+              step.leg,
+              step.sid,
+              step.input,
+              step.status,
+            );
+            this.store.completeVoice(id);
+          }),
+        );
+      }
+    } finally {
+      this.processingVoice = false;
+    }
+  }
   async phoneEvent(id, leg, sid, input, status) {
     const first = this.store.get(id);
     if (!first || first.voice?.channel !== "phone") return null;
@@ -214,6 +269,27 @@ export class Service {
       )
         return null;
       const now = this.clock();
+      if (this.phone?.listen && typeof input === "object") {
+        if (input.phase) {
+          if (v.listening === v.seq) return null;
+          if (input.phase === "listen" && now < v.deadline) {
+            v.listening = v.seq;
+            this.save(c);
+            try {
+              await this.phone.listen(c);
+              return c;
+            } catch {
+              // An unknown response must never restart the prompt.
+            }
+          }
+          finish(c, now, "Exotel prompt unavailable", "desk", true);
+          this.save(c);
+          await this.phone.cancel(sid).catch(() => {});
+          return c;
+        }
+        if (v.listening !== input.seq) return null;
+        delete v.listening;
+      }
       if (input === "end") {
         finish(
           c,
@@ -239,7 +315,13 @@ export class Service {
         } catch {
           if (inCall(c))
             finish(c, this.clock(), "voice prompt failed", "desk", true);
-          record(c, "Azure media unavailable", this.clock());
+          record(
+            c,
+            this.phone.name === "exotel"
+              ? "Exotel media unavailable"
+              : "Azure media unavailable",
+            this.clock(),
+          );
           await this.phone.cancel(sid).catch(() => {});
           delete v.hangAt;
         }
@@ -310,7 +392,16 @@ export class Service {
             await this.phone.cancel(c.voice.sid).catch(() => {});
           delete c.voice.hangAt;
         }
-        if (
+        if (c.callAt && now >= c.callAt && eligible(c)) {
+          const current =
+            now <= c.callAt + 60000 && this.phone?.testAllowed?.(c.destination);
+          delete c.callAt;
+          if (current) await this.launch(c, now, "phone", true);
+          else {
+            c.status = "human";
+            record(c, "Phone call expired or disabled · assigned to desk", now);
+          }
+        } else if (
           c.pending &&
           (!c.suppressed || c.pending.action === "opt_out") &&
           c.pending.retryAt !== null &&
@@ -324,6 +415,7 @@ export class Service {
               await this.phone?.cancel(c.voice.sid).catch(() => {});
           }
         } else if (
+          !c.callAt &&
           eligible(c) &&
           now >= c.reminded + this.handoff &&
           (c.scope.startsWith("desk:") || this.phone?.allowed(c.destination))
@@ -333,7 +425,7 @@ export class Service {
             now,
             c.scope.startsWith("desk:") ? "browser" : "phone",
           );
-        } else tick(c, now, this.reminder, this.handoff);
+        } else if (!c.callAt) tick(c, now, this.reminder, this.handoff);
       } else {
         if (op === "customer" || op === "take") await this.interrupt(c, now);
         if (op === "customer") await receive(c, text, ctx);
@@ -347,6 +439,7 @@ export class Service {
     if (this.working) return;
     this.working = true;
     try {
+      await this.drainVoice();
       for (const { id } of this.store.due(this.clock())) {
         const c = this.store.get(id);
         if (c?.key) await this.change(c.scope, id, "worker");
