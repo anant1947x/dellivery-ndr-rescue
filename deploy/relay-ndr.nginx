@@ -1,0 +1,33 @@
+limit_req_zone $binary_remote_addr zone=relay_traffic:2m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=relay_eval:2m rate=3r/s;
+
+server {
+    listen 80;
+    server_name RELAY_HOST;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/relay-ndr-acme; }
+    location / { return 301 https://RELAY_HOST$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    server_name RELAY_HOST;
+    ssl_certificate /etc/letsencrypt/live/RELAY_HOST/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/RELAY_HOST/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    error_log /dev/null crit;
+    client_max_body_size 10k;
+    limit_req_status 429;
+    proxy_read_timeout 180s;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Real-IP $remote_addr;
+    location ^~ /api/eval/ {
+        limit_req zone=relay_eval burst=30 nodelay;
+        proxy_pass http://127.0.0.1:3187;
+    }
+    location / {
+        limit_req zone=relay_traffic burst=40 nodelay;
+        proxy_pass http://127.0.0.1:3187;
+    }
+}

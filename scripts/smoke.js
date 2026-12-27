@@ -13,6 +13,16 @@ const key =
 if (!key) throw Error("Set SMOKE_KEY to a disposable sandbox API key");
 const tms = new Tms(key);
 async function send(path, payload) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await post(path, payload);
+    } catch (err) {
+      if (err.cause?.code !== "UND_ERR_CONNECT_TIMEOUT" || attempt === 3)
+        throw err;
+    }
+  }
+}
+async function post(path, payload) {
   const r = await fetch(base + "/api/eval/conversations" + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

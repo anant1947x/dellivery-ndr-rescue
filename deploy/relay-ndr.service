@@ -1,0 +1,31 @@
+[Unit]
+Description=Relay NDR Rescue
+After=network-online.target
+
+[Service]
+Type=simple
+User=relay-ndr
+Group=relay-ndr
+WorkingDirectory=/opt/relay-ndr/current
+ExecStart=/opt/node/bin/node server/main.js
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=3187 DATA_DIR=/var/lib/relay-ndr ENABLE_EVAL=true
+EnvironmentFile=-/etc/relay-ndr.env
+StateDirectory=relay-ndr
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+MemoryMax=384M
+CPUQuota=70%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
