@@ -123,10 +123,10 @@ const copy = {
     "முகவரி மாற்றப்பட்டது. நன்றி!",
   ],
   done_prepaid: [
-    "Switched to prepaid. Dellivery will send the payment link. Never share an OTP.",
-    "प्रीपेड हो गया। Dellivery लिंक भेजेगा। OTP किसी को न दें।",
-    "Prepaid ho gaya. Dellivery link bhejega. OTP share na karein.",
-    "முன்பணமாக மாற்றப்பட்டது. Dellivery இணைப்பை அனுப்பும். OTP பகிர வேண்டாம்.",
+    "Dellivery has sent the payment link. Payment is pending. Never share an OTP.",
+    "Dellivery ने लिंक भेज दिया है। भुगतान बाकी है। OTP किसी को न दें।",
+    "Dellivery ne link bhej diya. Payment baaki hai. OTP share na karein.",
+    "Dellivery இணைப்பை அனுப்பியுள்ளது. கட்டணம் நிலுவையில் உள்ளது. OTP பகிர வேண்டாம்.",
   ],
   done_rto: [
     "The return is confirmed. Thanks for letting us know.",
@@ -147,10 +147,10 @@ const copy = {
     "சிரமத்திற்கு மன்னிக்கவும். அரட்டையை முடிக்கிறேன். உதவிக்கு ஆதரவு குழுவை அணுகவும்.",
   ],
   policy: [
-    "I can only help with delivery. Please contact the brand about pricing or refunds.",
-    "मैं सिर्फ डिलीवरी में मदद कर सकता हूँ। कीमत या रिफंड के लिए ब्रांड से संपर्क करें।",
-    "Main sirf delivery mein madad kar sakta hoon. Price ya refund ke liye brand se baat karein.",
-    "டெலிவரிக்கு மட்டும் உதவ முடியும். விலை அல்லது பணம் திரும்பப் பெற பிராண்டை அணுகவும்.",
+    "I can only help with delivery. Please contact the brand about pricing or refunds. Would you like a re-attempt or a return?",
+    "मैं सिर्फ डिलीवरी में मदद कर सकता हूँ। कीमत या रिफंड के लिए ब्रांड से संपर्क करें। दोबारा भेजें या वापस करें?",
+    "Main sirf delivery mein madad kar sakta hoon. Price ya refund ke liye brand se baat karein. Dobara bhejein ya wapas karein?",
+    "டெலிவரிக்கு மட்டும் உதவ முடியும். விலை அல்லது பணம் திரும்பப் பெற பிராண்டை அணுகவும். மீண்டும் அனுப்பவா அல்லது திருப்பி அனுப்பவா?",
   ],
   redirect: [
     "I can help with this delivery.",

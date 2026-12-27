@@ -1,0 +1,114 @@
+import { DatabaseSync } from "node:sqlite";
+import {
+  randomBytes,
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+} from "node:crypto";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { digest } from "./tms.js";
+
+// One process and one durable volume. Sensitive content, including evaluation credentials,
+// lives inside authenticated ciphertext. Only scheduling metadata is indexed in plaintext.
+export class Store {
+  constructor(dir, secret) {
+    if (dir !== ":memory:") {
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (!secret) {
+        const file = dir + "/.state-key";
+        if (!existsSync(file))
+          writeFileSync(file, randomBytes(32), { mode: 0o600, flag: "wx" });
+        secret = readFileSync(file);
+      }
+    }
+    this.key = createHash("sha256")
+      .update(secret || randomBytes(32))
+      .digest();
+    this.db = new DatabaseSync(
+      dir === ":memory:" ? dir : dir + "/rescue.sqlite",
+    );
+    this.db.exec(`
+   PRAGMA journal_mode=WAL;
+   CREATE TABLE IF NOT EXISTS cases (
+    id TEXT PRIMARY KEY, scope TEXT, incident TEXT UNIQUE, contact TEXT, suppressed INTEGER,
+    due REAL, updated REAL, payload BLOB
+   );
+   CREATE INDEX IF NOT EXISTS by_scope ON cases(scope,updated);
+   CREATE INDEX IF NOT EXISTS by_contact ON cases(contact,suppressed);
+   CREATE INDEX IF NOT EXISTS by_due ON cases(due);
+  `);
+    this.upsert = this.db.prepare(`INSERT INTO cases VALUES (?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET suppressed=excluded.suppressed, due=excluded.due, updated=excluded.updated,payload=excluded.payload`);
+  }
+  encode(c) {
+    const iv = randomBytes(12),
+      aes = createCipheriv("aes-256-gcm", this.key, iv);
+    aes.setAAD(Buffer.from(c.id));
+    return Buffer.concat([
+      iv,
+      aes.update(JSON.stringify(c)),
+      aes.final(),
+      aes.getAuthTag(),
+    ]);
+  }
+  decode(row) {
+    if (!row) return null;
+    const b = Buffer.from(row.payload),
+      dec = createDecipheriv("aes-256-gcm", this.key, b.subarray(0, 12));
+    dec.setAAD(Buffer.from(row.id));
+    dec.setAuthTag(b.subarray(-16));
+    return JSON.parse(
+      Buffer.concat([dec.update(b.subarray(12, -16)), dec.final()]),
+    );
+  }
+  get(id) {
+    return this.decode(
+      this.db.prepare("SELECT id,payload FROM cases WHERE id=?").get(id),
+    );
+  }
+  byIncident(scope, ndr) {
+    return this.decode(
+      this.db
+        .prepare("SELECT id,payload FROM cases WHERE incident=?")
+        .get(digest(scope + ":" + ndr)),
+    );
+  }
+  all(scope) {
+    return this.db
+      .prepare(
+        "SELECT id,payload FROM cases WHERE scope=? ORDER BY updated DESC",
+      )
+      .all(scope)
+      .map((row) => this.decode(row));
+  }
+  silenced(contact) {
+    return !!this.db
+      .prepare("SELECT 1 FROM cases WHERE contact=? AND suppressed=1 LIMIT 1")
+      .get(contact);
+  }
+  due(now) {
+    return this.db
+      .prepare("SELECT id FROM cases WHERE due<=? ORDER BY due LIMIT 250")
+      .all(now);
+  }
+  save(c, due) {
+    this.upsert.run(
+      c.id,
+      c.scope,
+      digest(c.scope + ":" + c.event.ndr_id),
+      c.contact,
+      +!!c.suppressed,
+      due ?? null,
+      c.updated,
+      this.encode(c),
+    );
+  }
+  prune(now) {
+    this.db
+      .prepare("DELETE FROM cases WHERE scope LIKE 'demo:%' AND updated<?")
+      .run(now - 86400000 * 2);
+  }
+  close() {
+    this.db.close();
+  }
+}
