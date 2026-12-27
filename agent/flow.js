@@ -109,6 +109,7 @@ export async function commit(c, { action, body }, ctx) {
   const { now, save } = ctx;
   if (action === "opt_out") {
     if (c.pending) c.priorOperation = c.pending;
+    delete c.destination;
     c.suppressed = true;
     message(c, "agent", say(c, "opt_out"), now);
     resolve(c, action, now);
@@ -121,6 +122,7 @@ export async function commit(c, { action, body }, ctx) {
   c.pending = { action, body, key, round: 0, retryAt: now };
   record(c, "TMS write started · " + action.replaceAll("_", " "), now);
   save(c);
+  if (action === "opt_out") await ctx.onStop?.(c, now);
   await flush(c, ctx);
 }
 export async function receive(c, raw, ctx) {

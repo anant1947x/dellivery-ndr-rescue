@@ -1,5 +1,12 @@
 import { digest, Tms, TmsError } from "./tms.js";
-import { begin, receive, operator, tick, flush } from "../agent/flow.js";
+import {
+  begin,
+  receive,
+  operator,
+  tick,
+  flush,
+  record,
+} from "../agent/flow.js";
 import { inCall, eligible, makeCall, finish, respond } from "../agent/voice.js";
 import { normalizeNumber } from "./phone.js";
 import { transportFor, seed, example } from "./demo.js";
@@ -43,11 +50,19 @@ export class Service {
   };
   open(scope, event, key) {
     const old = this.store.byIncident(scope, event.ndr_id);
-    if (old) return old;
+    if (old) {
+      if (!old.suppressed && this.store.silenced(old.contact))
+        throw new TmsError(410);
+      return old;
+    }
+    // Preserve the pilot's ten-digit IDs across domestic and international formats.
+    const number = normalizeNumber(event.customer.phone);
     const contact = digest(
       scope.replace(/^live:/, "eval:") +
         ":" +
-        (event.customer.phone || event.ndr_id),
+        (number?.replace(/^\+91(?=[6-9]\d{9}$)/, "") ||
+          event.customer.phone ||
+          event.ndr_id),
     );
     if (this.store.silenced(contact)) throw new TmsError(410);
     const c = begin(event, this.clock());
@@ -55,7 +70,7 @@ export class Service {
       scope.startsWith("live:") &&
       this.phone?.allowed(event.customer.phone)
     ) {
-      c.destination = normalizeNumber(event.customer.phone);
+      c.destination = number;
     }
     delete event.customer.phone;
     Object.assign(c, { scope, contact, key });
@@ -89,6 +104,20 @@ export class Service {
     );
   }
   async launch(c, now, channel) {
+    if (channel === "phone") {
+      const since = now - 86400000;
+      if (
+        this.store
+          .related(c, since)
+          .some((x) => x.voice?.channel === "phone" && x.voice.started >= since)
+      ) {
+        c.status = "human";
+        delete c.destination;
+        record(c, "Another call within 24 hours · assigned to desk", now);
+        this.save(c);
+        return;
+      }
+    }
     if (!makeCall(c, now, channel)) throw new TmsError(409);
     // Persist before the provider call. An ambiguous dial result must never redial.
     this.save(c);
@@ -97,9 +126,35 @@ export class Service {
         c.voice.sid = await this.phone.dial(c);
       } catch {
         finish(c, now, "provider unverified", "desk", true);
+      } finally {
+        delete c.destination;
       }
     }
   }
+  async suppress(c, now) {
+    if (c.suppressed) return;
+    c.suppressed = true;
+    delete c.destination;
+    delete c.draft;
+    delete c.partial;
+    if (c.status !== "resolved") {
+      c.status = "resolved";
+      c.outcome = "opt_out";
+      c.resolved = now;
+    }
+    if (c.pending) {
+      c.priorOperation = c.pending;
+      delete c.pending;
+    }
+    record(c, "Opt-out on another shipment · contact blocked", now);
+    this.save(c);
+    await this.interrupt(c, now);
+  }
+  stopRelated = async (c, now) => {
+    for (const other of this.store.related(c)) {
+      await this.suppress(other, now);
+    }
+  };
   async phoneEvent(id, leg, sid, input, status) {
     const first = this.store.get(id);
     if (!first || first.voice?.channel !== "phone") return null;
@@ -127,6 +182,7 @@ export class Service {
         await respond(c, input, {
           now,
           save: this.save,
+          onStop: this.stopRelated,
           api: c.key ? this.client(c.key) : transportFor(c, now),
         });
       this.save(c);
@@ -156,19 +212,11 @@ export class Service {
       const ctx = {
         now,
         save: this.save,
+        onStop: this.stopRelated,
         api: c.key ? this.client(c.key) : transportFor(c, now),
       };
       if (this.store.silenced(c.contact) && !c.suppressed) {
-        await this.interrupt(c, now);
-        c.suppressed = true;
-        c.status = "resolved";
-        c.outcome = "opt_out";
-        c.resolved = now;
-        if (c.pending) {
-          c.priorOperation = c.pending;
-          delete c.pending;
-        }
-        this.save(c);
+        await this.suppress(c, now);
       }
       if (op === "call" && c.scope.startsWith("demo:")) {
         await this.launch(c, now, "browser");

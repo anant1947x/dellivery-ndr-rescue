@@ -19,7 +19,7 @@ tar --no-same-owner -xzf - -C "$release"
 cd "$release"
 test -f dist/index.html
 test -f server/main.js
-# Only Express and its JS dependencies are needed on the VM.
+# Install only the production runtime on the VM.
 npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 previous=$(readlink -f "$base/current" || true)
 install -m 644 deploy/relay-ndr.service /etc/systemd/system/relay-ndr.service

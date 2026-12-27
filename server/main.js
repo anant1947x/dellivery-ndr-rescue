@@ -37,13 +37,19 @@ if (
   const fixture = example(1, Date.now(), "COD_NOT_READY", "en");
   fixture.customer.phone = env.VOICE_TEST_TO;
   fixture.ndr_id = "smoke-" + env.VOICE_TEST_RUN;
-  const c = service.open("live:phone-test", fixture);
-  if (!c.voice && !c.reminded)
-    await service.lock(c.contact, async () => {
-      tick(c, Date.now(), 0, 0);
-      await service.launch(c, Date.now(), "phone");
-      service.save(c);
-    });
+  try {
+    const c = service.open("live:phone-test", fixture);
+    if (!c.voice && !c.reminded)
+      await service.lock(c.contact, async () => {
+        tick(c, Date.now(), 0, 0);
+        await service.launch(c, Date.now(), "phone");
+        service.save(c);
+      });
+  } catch (e) {
+    // A previous opt-out blocks the test even under a new run ID.
+    if (e.status !== 410) throw e;
+    console.warn("Skipped voice test for an opted-out contact");
+  }
 }
 if (key) {
   service.poll(key);

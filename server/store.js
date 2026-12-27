@@ -86,6 +86,14 @@ export class Store {
       .prepare("SELECT 1 FROM cases WHERE contact=? AND suppressed=1 LIMIT 1")
       .get(contact);
   }
+  related(c, since = 0) {
+    return this.db
+      .prepare(
+        "SELECT id,payload FROM cases WHERE contact=? AND id<>? AND updated>=?",
+      )
+      .all(c.contact, c.id, since)
+      .map((row) => this.decode(row));
+  }
   due(now) {
     return this.db
       .prepare("SELECT id FROM cases WHERE due<=? ORDER BY due LIMIT 250")

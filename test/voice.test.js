@@ -212,3 +212,66 @@ test("STOP on chat cancels an already placed phone call", async (t) => {
   assert.deepEqual(cancel, [sid]);
   assert.ok(get().suppressed);
 });
+test("two silent shipments share one daily dial and STOP cancels the ringing sibling", async (t) => {
+  const { service, advance, dials, get, writes, cancel } = await fixture(t, {
+    live: true,
+  });
+  await advance();
+  await advance();
+  const e = example(4, service.clock());
+  e.customer.phone = to;
+  const c = service.open("live:tenant", e, "test");
+  await advance();
+  await advance();
+  assert.equal(dials.length, 1);
+  assert.equal(service.store.get(c.id).status, "human");
+  await service.change(c.scope, c.id, "customer", "STOP");
+  assert.deepEqual(cancel, [sid]);
+  assert.equal(get().suppressed, true);
+  assert.equal(get().destination, undefined);
+  assert.equal(get().voice.state, "cancelled by chat");
+  assert.equal(writes.length, 1);
+  await advance(86400000);
+  assert.equal(dials.length, 1);
+});
+test("Indian national and international formatting share suppression across desk and evaluator", async (t) => {
+  const { service, op } = await fixture(t, {
+    live: true,
+    destination: "9000012345",
+  });
+  await op("customer", "unsubscribe");
+  const e = example(5, service.clock());
+  e.customer.phone = "+91 90000-12345";
+  assert.throws(() => service.open("eval:tenant", e, "test"), { status: 410 });
+  assert.ok(service.open("eval:independent", e, "test"));
+});
+test("a signed but expired confirmation cannot schedule delivery", async (t) => {
+  const { service, advance, get, writes } = await fixture(t, { live: true });
+  await advance();
+  await advance();
+  const { id, voice } = get();
+  const event = (input) => service.phoneEvent(id, voice.id, sid, input);
+  await event("answer");
+  await event({ seq: 0, digit: "1" });
+  await event({ seq: 1, digit: "1" });
+  assert.equal(get().voice.stage, "confirm");
+  const old = service.clock();
+  service.clock = () => old + 120001;
+  await event({ seq: 2, digit: "1" });
+  assert.equal(get().status, "human");
+  assert.equal(writes.length, 0);
+});
+test("address issues return to chat without collecting details over voice", async (t) => {
+  const { advance, op, input, get, writes } = await fixture(t, {
+    reason: "ADDRESS_ISSUE",
+  });
+  await advance();
+  await advance();
+  await op("voice", "answer");
+  await input("1");
+  assert.equal(get().voice.state, "returned to chat");
+  assert.equal(get().status, "active");
+  assert.equal(writes.length, 0);
+  await op("customer", "Flat 51, Park Road near School, 400013");
+  assert.equal(get().draft.action, "address_update");
+});
