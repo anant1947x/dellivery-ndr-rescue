@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/manrope";
+import "@fontsource-variable/noto-sans-devanagari";
+import "@fontsource-variable/noto-sans-tamil";
 import "./style.css";
 import { Inbox, Scenario, Details, Connect } from "./Desk";
 import { Chat, Customer } from "./Chat";

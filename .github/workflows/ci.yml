@@ -26,3 +26,12 @@ jobs:
           curl --retry-connrefused --retry 6 -fsS http://127.0.0.1:3000/health
           curl -fsS http://127.0.0.1:3000/ | grep -q 'Relay'
           curl -fsS http://127.0.0.1:3000/api/desk | jq -e '.mode == "demo" and (.cases | length > 0)'
+          if [ "${{ matrix.node }}" = "22" ]; then
+            node scripts/browser-test.js
+          fi
+      - name: Upload demo screenshots
+        if: always() && matrix.node == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-demo
+          path: .local/ci/*.png

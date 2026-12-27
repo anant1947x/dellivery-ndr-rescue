@@ -1,5 +1,7 @@
 :root {
-  font-family: "Inter Variable", sans-serif;
+  font-family:
+    "Inter Variable", "Noto Sans Devanagari Variable",
+    "Noto Sans Tamil Variable", sans-serif;
   color: #172039;
   background: #f4f6fa;
   font-size: 14px;
@@ -70,7 +72,9 @@ h1,
 h2,
 .logo,
 .stat strong {
-  font-family: "Manrope Variable", "Inter Variable", sans-serif;
+  font-family:
+    "Manrope Variable", "Inter Variable", "Noto Sans Devanagari Variable",
+    "Noto Sans Tamil Variable", sans-serif;
   font-weight: 800;
   letter-spacing: -0.035em;
 }
