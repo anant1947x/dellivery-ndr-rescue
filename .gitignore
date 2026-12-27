@@ -1,0 +1,12 @@
+.local/
+.env*
+!.env.example
+node_modules/
+dist/
+data/
+*.sqlite*
+*.log
+*.zip
+*.jsonl
+.DS_Store
+coverage/
