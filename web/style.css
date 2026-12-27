@@ -1588,3 +1588,31 @@ label.check {
     padding: 0 8px;
   }
 }
+.receipt {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 11px;
+  color: #516182;
+}
+.receipt button {
+  gap: 6px;
+  justify-self: start;
+}
+.receipt [role="status"] {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.receipt [role="alert"],
+.system.degraded {
+  color: #ad3c34;
+}
+.system.degraded i {
+  background: #d85849;
+}
+.chip.skip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

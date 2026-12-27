@@ -4,7 +4,6 @@ import {
   ChartNoAxesColumn,
   Inbox as InboxIcon,
   Plus,
-  PhoneCall,
   Radio,
   LockKeyhole,
   RefreshCw,
@@ -15,7 +14,7 @@ import "@fontsource-variable/manrope";
 import "@fontsource-variable/noto-sans-devanagari";
 import "@fontsource-variable/noto-sans-tamil";
 import "./style.css";
-import { Inbox, Scenario, Details, Connect } from "./Desk";
+import { Inbox, Assignment, Details, Connect } from "./Desk";
 import { Chat, Customer } from "./Chat";
 import Insights, { Metrics } from "./Insights";
 import { request } from "./model";
@@ -36,16 +35,30 @@ function App() {
   function report(e) {
     setError(e.message);
   }
-  async function sync() {
+  const revision = useRef();
+  async function sync(quiet = false) {
     const n = ++action.current;
     try {
-      const d = await request("/desk");
+      const d = await request(
+        quiet === true && revision.current
+          ? "/desk?since=" + revision.current
+          : "/desk",
+      );
       if (n !== action.current) return;
+      if (d.unchanged) {
+        setData((prev) => ({ ...prev, feed: d.feed }));
+        return;
+      }
+      revision.current = d.revision;
       setData(d);
       const id = d.cases.some((x) => x.id === selected.current)
         ? selected.current
         : d.cases[0]?.id;
-      if (!id) return;
+      if (!id) {
+        setCurrent(null);
+        setMobile(false);
+        return;
+      }
       selected.current = id;
       const c = await request("/desk/" + id);
       if (n === action.current && id === selected.current) setCurrent(c);
@@ -56,7 +69,7 @@ function App() {
   useEffect(() => {
     sync();
     const timer = setInterval(() => {
-      if (!document.hidden) sync();
+      if (!document.hidden) sync(true);
     }, 5000);
     return () => clearInterval(timer);
   }, [epoch]);
@@ -103,14 +116,20 @@ function App() {
       setBusy(false);
     }
   }
-  const demo = data?.mode === "demo";
+  const assigned = data?.mode === "assigned";
   const linked = data?.mode === "sandbox";
+  const switchLabel = linked
+    ? "Disconnect"
+    : assigned
+      ? "Switch tenant"
+      : "Connect TMS";
   async function link(payload) {
     const result = await request(
       payload ? "/sandbox" : "/sandbox/disconnect",
       payload || {},
     );
     action.current++;
+    revision.current = null;
     selected.current = result.id;
     setModal(false);
     setView("desk");
@@ -179,55 +198,50 @@ function App() {
         <span
           className={"system " + data?.feed.state}
           title={
-            demo
-              ? "Simulated TMS with isolated demo data"
-              : "Last scan · " + data?.feed.count + " records"
+            assigned
+              ? "Open NDRs available in the Dellivery sandbox"
+              : "Dellivery transport system"
           }
         >
           <i />
           {linked
-            ? "Sandbox connected"
-            : demo
-              ? "Demo mode"
+            ? "TMS linked"
+            : assigned && data.feed.state === "connected"
+              ? "TMS sandbox · " +
+                data.feed.count.toLocaleString("en-IN") +
+                " available"
               : data
                 ? "TMS " + data.feed.state
                 : "Connecting"}
         </span>
-        {demo && (
-          <button
-            className="btn connect voice-btn"
-            title="Voice demo"
-            aria-label="Voice demo"
-            onClick={() => setModal("voice")}
-          >
-            <PhoneCall />
-            <span>Voice demo</span>
-          </button>
-        )}
         {data?.canConnect && (
           <button
-            title={linked ? "Disconnect" : "Connect sandbox"}
-            aria-label={linked ? "Disconnect" : "Connect sandbox"}
+            title={switchLabel}
+            aria-label={switchLabel}
             className="btn connect"
             onClick={() =>
               linked ? link().catch(report) : setModal("connect")
             }
           >
             <Radio />
-            <span>{linked ? "Disconnect" : "Connect sandbox"}</span>
+            <span>{switchLabel}</span>
           </button>
         )}
-        {demo ? (
+        {assigned ? (
           <button
-            aria-label="New simulation"
+            aria-label="Next shipment"
             className="primary btn create"
             onClick={() => setModal(true)}
           >
             <Plus />
-            <span>New simulation</span>
+            <span>Next shipment</span>
           </button>
         ) : (
-          <button className="icon" onClick={sync}>
+          <button
+            className="icon"
+            aria-label="Refresh inbox"
+            onClick={() => sync()}
+          >
             <RefreshCw size={16} />
           </button>
         )}
@@ -241,6 +255,11 @@ function App() {
           <button onClick={() => setError("")}>
             <X size={15} />
           </button>
+        </div>
+      )}
+      {!data && !error && (
+        <div className="empty" role="status">
+          Connecting to the delivery desk…
         </div>
       )}
       {data && (
@@ -271,7 +290,15 @@ function App() {
                   />
                 </>
               ) : (
-                <div className="empty">Waiting for conversations…</div>
+                <div className="empty">
+                  {data.mode === "unlinked"
+                    ? "Connect TMS to open a shipment."
+                    : data.feed.state === "syncing"
+                      ? "Reading the Dellivery feed…"
+                      : data.feed.state === "degraded"
+                        ? "TMS unavailable. Retrying automatically."
+                        : "No open shipments in the queue."}
+                </div>
               )}
             </main>
           ) : (
@@ -282,9 +309,9 @@ function App() {
       {modal === "connect" && (
         <Connect close={() => setModal(false)} link={link} />
       )}
-      {(modal === true || modal === "voice") && (
-        <Scenario
-          voiceDemo={modal === "voice"}
+      {modal === true && (
+        <Assignment
+          error={error}
           close={() => setModal(false)}
           create={(s) => act(null, null, s)}
           busy={busy}

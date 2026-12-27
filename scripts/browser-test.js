@@ -17,13 +17,14 @@ try {
   const seen = (text) =>
     page.getByText(text, { exact: true }).first().waitFor({ state: "visible" });
   await page.goto("http://127.0.0.1:3000");
-  await seen("Awaiting confirmation");
+  await seen("Browser call");
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ animations: "disabled", path: dir + "/desk.png" });
-  await click("New simulation");
-  await page.getByRole("checkbox").check();
-  await click("Start conversation");
-  await seen("Simulation · First response will drop");
+  await click("Next shipment");
+  await page.getByLabel("Starting language").selectOption("en");
+  await click("Open shipment");
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  await seen("Browser call");
   // Use the next eligible day, including when CI happens to run on a Saturday.
   const day =
     new Date(Date.now() + 19800000).getUTCDay() === 6
@@ -32,13 +33,16 @@ try {
   await page.getByLabel("Message", { exact: true }).fill(day + " evening");
   await click("Send message");
   await click("Yes, confirm");
-  await seen("2 attempts · 1 courier update");
-  await seen("Same key replayed · duplicate prevented");
+  await seen("Re-attempt scheduled");
+  await seen("TMS response lost · attempt 1");
+  await click("Check TMS status");
+  await seen("REATTEMPT SCHEDULED · COD");
   await page.screenshot({ animations: "disabled", path: dir + "/retry.png" });
-  await click("New simulation");
-  await click("Start conversation");
-  await click("Skip to reminder");
-  await click("Skip to handoff");
+  await click("Next shipment");
+  await click("Open shipment");
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  await click("Send reminder");
+  await click("Take over");
   await seen("Human desk");
   await page
     .getByLabel("Message", { exact: true })
@@ -53,10 +57,11 @@ try {
   });
   await click("Back to inbox");
   await page.setViewportSize({ width: 390, height: 844 });
-  await click("New simulation");
+  await click("Next shipment");
   await page.getByLabel("Failure reason").selectOption("COD_NOT_READY");
   await page.getByLabel("Starting language").selectOption("ta");
-  await click("Start conversation");
+  await click("Open shipment");
+  await page.locator("dialog").waitFor({ state: "hidden" });
   await click("ஆன்லைனில் செலுத்தலாமா?");
   await seen("ஆம், சரி");
   await page.screenshot({ animations: "disabled", path: dir + "/tamil.png" });

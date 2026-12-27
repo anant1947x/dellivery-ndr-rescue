@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Sparkles,
   MessageCircle,
+  PhoneCall,
   ShieldCheck,
 } from "lucide-react";
 import Voice, { activeVoice } from "./Voice";
@@ -154,22 +155,23 @@ export function Composer({ c, act, busy, customer = false }) {
     <div className="composer">
       {!customer && (
         <div className="suggestions">
-          {c.demo && c.reminded && !c.responded && !human && !c.voice && (
+          {c.canCall && (
             <button
               className="chip skip"
+              title="Call in the customer’s browser"
               disabled={busy}
               onClick={() => act("call")}
             >
-              Start voice call
+              <PhoneCall size={13} /> Browser call
             </button>
           )}
-          {c.demo && !c.responded && !human && !c.voice && (
+          {c.canRemind && (
             <button
-              className="chip skip"
+              className="chip"
               disabled={busy}
-              onClick={() => act("advance")}
+              onClick={() => act("remind")}
             >
-              {c.reminded ? "Skip to handoff" : "Skip to reminder"}
+              Send reminder
             </button>
           )}
           {human ? (
@@ -178,7 +180,7 @@ export function Composer({ c, act, busy, customer = false }) {
               <ChevronDown size={14} />
             </button>
           ) : (
-            <span className="as">{c.demo ? "Try a reply" : "Customer"}</span>
+            <span className="as">Customer</span>
           )}
           {(!human || asUser) &&
             [...suggestions(c), "STOP"].map((x) => (

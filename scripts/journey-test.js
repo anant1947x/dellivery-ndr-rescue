@@ -33,11 +33,13 @@ const open = async (
   reason = "CUSTOMER_NOT_REACHABLE",
   lang = "en",
 ) => {
-  await click(voice ? "Voice demo" : "New simulation");
+  await click("Next shipment");
   await page.getByLabel("Failure reason").selectOption(reason);
   await page.getByLabel("Starting language").selectOption(lang);
-  await click(voice ? "Start voice demo" : "Start conversation");
-  await button(voice ? "Answer" : "Skip to reminder").waitFor({
+  await click("Open shipment");
+  await page.locator("dialog").waitFor({ state: "hidden" });
+  if (voice) await click("Browser call");
+  await button(voice ? "Answer" : "Send reminder").waitFor({
     state: "visible",
   });
 };
@@ -58,12 +60,14 @@ function capture(p) {
 capture(page);
 try {
   await page.goto(base);
-  await see("Demo mode");
+  await see(/TMS sandbox · .* available/);
+  await see("Browser call");
+  assert.doesNotMatch(await page.locator("body").innerText(), /demo|simulat/i);
   await page.getByLabel("Search conversations").fill("nothing-zzzz");
   await see(/No conversations/);
   await click("Clear search");
   await click("Filter conversations");
-  await page.getByLabel("Language", { exact: false }).selectOption("ta");
+  await page.getByLabel("Language", { exact: false }).selectOption("en");
   await click("Done");
   assert.ok((await page.locator(".case").count()) > 0);
   await click("Filter conversations");
@@ -71,6 +75,8 @@ try {
   await click("Done");
   await click("Change sort order");
   await click("Change sort order");
+  await click("Take over");
+  await see("Resume AI");
   await click(/Needs you/);
   await page.locator(".case").first().click();
   await see("Resume AI");
@@ -106,6 +112,8 @@ try {
   await screenshot("voice");
   await click(/^1\s*Confirm$/);
   await see("Re-attempt scheduled");
+  await click("Check TMS status");
+  await see(/REATTEMPT SCHEDULED · COD/);
   await click("All events");
   await see(/Voice read-back/);
   console.log(
@@ -149,6 +157,10 @@ try {
   await see("Yes, confirm");
   await click("Yes, confirm");
   await see("Address updated");
+  if (base.startsWith("https:")) {
+    await click("Check TMS status");
+    await see(/ADDRESS UPDATED ·/);
+  }
   await open();
   await send("  <b>Hello</b>  ");
   await see(/<b>Hello<\/b>/);

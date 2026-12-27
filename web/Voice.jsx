@@ -67,8 +67,8 @@ export default function Voice({ c, act, busy }) {
         <h2>Dellivery</h2>
         {ringing ? (
           <p>
-            One reminder went unanswered. Answer here to try the voice menu.
-            This demo uses your browser speaker.
+            Dellivery is calling about a missed delivery. Answer in this browser
+            to hear your options.
           </p>
         ) : (
           <>

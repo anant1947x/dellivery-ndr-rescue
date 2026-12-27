@@ -24,7 +24,16 @@ import {
   Truck,
   ArrowDownUp,
 } from "lucide-react";
-import { actions, age, date, labels, languages, money, time } from "./model";
+import {
+  actions,
+  age,
+  date,
+  labels,
+  languages,
+  money,
+  time,
+  request,
+} from "./model";
 import { Avatar } from "./Chat";
 const reasonIcon = {
   CUSTOMER_NOT_REACHABLE: PhoneOff,
@@ -238,7 +247,7 @@ function Next({ c }) {
   if (c.reminded)
     state = [
       "Reminder sent",
-      c.demo ? "Next step · voice call" : "Awaiting response",
+      c.canCall ? "Browser call available" : "Awaiting response",
     ];
   if (c.responded) state = ["Customer replied", "Waiting for further details"];
   if (c.voice?.state === "ringing")
@@ -274,6 +283,52 @@ function Next({ c }) {
         <b>{state[0]}</b>
         <p>{state[1]}</p>
       </div>
+    </div>
+  );
+}
+function Receipt({ c }) {
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function check() {
+    setBusy(true);
+    setError("");
+    try {
+      setResult(await request("/desk/" + c.id + "/verify"));
+    } catch {
+      setError("Couldn’t read this shipment. Please retry.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="receipt">
+      <button className="link" type="button" onClick={check} disabled={busy}>
+        <Truck size={14} />
+        {busy
+          ? "Checking TMS…"
+          : result
+            ? "Refresh TMS status"
+            : "Check TMS status"}
+      </button>
+      {error && <span role="alert">{error}</span>}
+      {result && (
+        <div role="status">
+          <b>
+            {result.status.replaceAll("_", " ")} ·{" "}
+            {result.payment.replaceAll("_", " ")}
+          </b>
+          {result.next?.date && (
+            <span>
+              {result.next.date} · {result.next.slot}
+            </span>
+          )}
+          <span>
+            {result.events.at(-1)?.event.replaceAll("_", " ")} ·{" "}
+            {time(result.checked)} IST
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -341,17 +396,7 @@ export function Details({ c, close, open }) {
           ))}
         </dl>
         <Next c={c} />
-        {c.dropAck && (
-          <div className="drill">
-            {c.attempts
-              ? c.attempts +
-                " attempts · " +
-                c.writes +
-                " courier update" +
-                (c.writes === 1 ? "" : "s")
-              : "Simulation · First response will drop"}
-          </div>
-        )}
+        <Receipt key={c.id + c.outcome} c={c} />
       </div>
       <div className="history">
         <div className="row">
@@ -400,10 +445,9 @@ export function Details({ c, close, open }) {
   );
 }
 
-export function Scenario({ close, create, busy, voiceDemo }) {
+export function Assignment({ close, create, busy, error }) {
   const [reason, setReason] = useState("CUSTOMER_NOT_REACHABLE"),
-    [lang, setLang] = useState("en");
-  const [dropAck, setDropAck] = useState(false);
+    [lang, setLang] = useState("");
   const ref = useRef();
   useEffect(() => {
     ref.current.showModal();
@@ -413,33 +457,33 @@ export function Scenario({ close, create, busy, voiceDemo }) {
       ref={ref}
       onCancel={close}
       onClick={(e) => {
-        if (e.target === ref.current) close();
+        if (e.target === ref.current && !busy) close();
       }}
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          create({ reason, lang, dropAck, voiceDemo });
+          create({ reason, lang: lang || null });
         }}
       >
         <div className="row">
           <span className="sym purple">
-            <Sparkles />
+            <Truck />
           </span>
           <button
             type="button"
             className="icon"
             onClick={close}
+            disabled={busy}
             aria-label="Close"
           >
             <X />
           </button>
         </div>
-        <h2>{voiceDemo ? "Try an outbound call" : "Simulate a delivery"}</h2>
+        <h2>Next shipment</h2>
         <p>
-          {voiceDemo
-            ? "Fast-forward through one unanswered reminder. Relay will call this browser and read your choices aloud. No telephone number is dialled."
-            : "Choose a failed attempt. Reply as the customer to see how Relay handles it. Demo writes stay in this browser’s inbox."}
+          Assign an open NDR from the Dellivery TMS sandbox to this inbox.
+          Confirmed changes update its courier record.
         </p>
         <Select
           label="Failure reason"
@@ -451,22 +495,11 @@ export function Scenario({ close, create, busy, voiceDemo }) {
           label="Starting language"
           value={lang}
           set={setLang}
-          options={languages}
+          options={{ "": "Customer preference", ...languages }}
         />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={dropAck}
-            onChange={(e) => setDropAck(e.target.checked)}
-          />{" "}
-          Simulate a lost write response
-        </label>
-        <p>
-          The courier accepts the first update but the reply is lost. Watch
-          Relay retry safely in the timeline.
-        </p>
+        {error && <p role="alert">{error}</p>}
         <button className="btn primary" disabled={busy}>
-          {voiceDemo ? "Start voice demo" : "Start conversation"} <ArrowRight />
+          {busy ? "Assigning…" : "Open shipment"} <ArrowRight />
         </button>
       </form>
     </dialog>
@@ -518,7 +551,7 @@ export function Connect({ close, link }) {
             <X />
           </button>
         </div>
-        <h2>Connect Dellivery sandbox</h2>
+        <h2>Connect a TMS tenant</h2>
         <p>
           Open a shipment with a test tenant key. Confirmed actions update that
           tenant in the hosted TMS. Use synthetic data only.
@@ -543,7 +576,7 @@ export function Connect({ close, link }) {
         </p>
         {error && <p role="alert">{error}</p>}
         <button className="btn primary" disabled={waiting}>
-          {waiting ? "Reading shipment…" : "Open sandbox inbox"}
+          {waiting ? "Reading shipment…" : "Open tenant inbox"}
           <ArrowRight />
         </button>
       </form>
