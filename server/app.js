@@ -1,3 +1,5 @@
+import { voiceView } from "../agent/voice.js";
+import { registerPhone } from "./phone.js";
 import express from "express";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { digest, TmsError } from "./tms.js";
@@ -58,6 +60,7 @@ function summary(c) {
 function detail(c) {
   return {
     ...summary(c),
+    voice: voiceView(c),
     timeline: c.timeline,
     proposal: c.draft,
     pending: c.pending?.action,
@@ -102,6 +105,7 @@ export function createApp(
     next();
   });
   app.use(express.json({ limit: "8kb" }));
+  registerPhone(app, service);
   app.get("/health", (_, res) => res.json({ ok: true }));
   if (enableEval) {
     app.post("/api/eval/conversations", async (req, res) => {
@@ -162,11 +166,17 @@ export function createApp(
     if (!c || (c.scope.startsWith("eval:") && session(req)?.scope !== c.scope))
       throw new TmsError(404);
     if (req.method === "POST") {
-      if (!cleanText(req.body?.text)) throw new TmsError(400);
-      c = (await service.change(c.scope, c.id, "customer", req.body.text)).c;
+      if (req.body?.voice !== undefined)
+        c = (await service.change(c.scope, c.id, "voice", req.body.voice)).c;
+      else {
+        if (!cleanText(req.body?.text)) throw new TmsError(400);
+        c = (await service.change(c.scope, c.id, "customer", req.body.text)).c;
+      }
     } else if (req.method !== "GET") throw new TmsError(400);
     res.json({
       brand: c.event.brand,
+      suppressed: !!c.suppressed,
+      voice: voiceView(c),
       status: c.status,
       lang: c.lang,
       reason: c.event.reason_code,
@@ -229,14 +239,25 @@ export function createApp(
       c.bookings = [];
       service.save(c);
     }
+    if (req.body.voiceDemo === true) {
+      await service.change(c.scope, c.id, "advance");
+      return res.json(detail((await service.change(c.scope, c.id, "call")).c));
+    }
     res.json(detail(c));
   });
   app.post("/api/desk/:id", async (req, res) => {
     const { op, text } = req.body ?? {};
     if (
-      !["take", "release", "send", "customer", "close", "advance"].includes(
-        op,
-      ) ||
+      ![
+        "take",
+        "release",
+        "send",
+        "customer",
+        "close",
+        "advance",
+        "call",
+        "voice",
+      ].includes(op) ||
       (["customer", "send"].includes(op) && !cleanText(text))
     )
       throw new TmsError(400);

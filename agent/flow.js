@@ -105,7 +105,7 @@ export async function flush(c, { api, save, now }) {
   if (!opt) message(c, "agent", say(c, "done_" + action, body), now);
   save(c);
 }
-async function commit(c, { action, body }, ctx) {
+export async function commit(c, { action, body }, ctx) {
   const { now, save } = ctx;
   if (action === "opt_out") {
     if (c.pending) c.priorOperation = c.pending;
