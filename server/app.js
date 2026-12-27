@@ -4,7 +4,7 @@ import express from "express";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { digest, TmsError } from "./tms.js";
 import { replies } from "./service.js";
-import { reasons } from "./demo.js";
+import { reasons } from "./queue.js";
 
 const cleanText = (t) =>
   typeof t === "string" && t.trim().length > 0 && t.length <= 1200;
@@ -65,16 +65,23 @@ function detail(c) {
     proposal: c.draft,
     pending: c.pending?.action,
     suppressed: c.suppressed,
-    demo: c.scope.startsWith("demo:"),
     reminded: !!c.reminded,
-    dropAck: !!c.dropAck,
-    attempts: c.attempts,
-    writes: c.bookings?.length,
+    canRemind:
+      c.scope.startsWith("desk:") &&
+      !c.reminded &&
+      !c.responded &&
+      !c.voice &&
+      c.status === "active",
+    canCall:
+      (c.scope.startsWith("desk:") || c.scope.startsWith("eval:")) &&
+      !c.responded &&
+      !c.voice &&
+      c.status === "active",
   };
 }
 export function createApp(
   service,
-  { enableEval = false, key, opsToken, cost = 0.6 } = {},
+  { enableEval = false, key, queue, opsToken, cost = 0.6 } = {},
 ) {
   if (key && !opsToken) throw Error("OPS_TOKEN required for live desk");
   const app = express();
@@ -135,7 +142,7 @@ export function createApp(
       res.json({ messages });
     });
   }
-  if (enableEval && !key && !opsToken) {
+  if (!key && !opsToken) {
     app.post("/api/sandbox", async (req, res) => {
       const { awb, tms_api_key: k } = req.body ?? {};
       if (
@@ -163,7 +170,11 @@ export function createApp(
   // A random 122-bit capability is shared in the URL fragment, never an AWB or phone.
   app.all("/api/chat/:id", async (req, res) => {
     let c = service.store.get(req.params.id);
-    if (!c || (c.scope.startsWith("eval:") && session(req)?.scope !== c.scope))
+    if (
+      !c ||
+      !c.key ||
+      (c.scope.startsWith("eval:") && session(req)?.scope !== c.scope)
+    )
       throw new TmsError(404);
     if (req.method === "POST") {
       if (req.body?.voice !== undefined)
@@ -194,30 +205,66 @@ export function createApp(
       throw new TmsError(400);
     if (key) req.scope = "live:" + digest(key);
     else if (session(req)) req.scope = session(req).scope;
-    else {
+    else if (queue) {
       let visitor = req.headers.cookie?.match(
-        /(?:^|;\s*)relay=([a-f0-9-]{36})(?:;|$)/,
+        /(?:^|;\s*)relay_desk=([a-f0-9-]{36})(?:;|$)/,
       )?.[1];
       if (!visitor) {
         visitor = randomUUID();
-        res.cookie("relay", visitor, {
+        res.cookie("relay_desk", visitor, {
           ...cookieOptions(req),
-          maxAge: 86400000,
+          maxAge: 14 * 86400000,
         });
       }
-      req.scope = "demo:" + visitor;
-      await service.demo(req.scope);
-    }
+      req.scope = "desk:" + queue.tenant + ":" + digest(visitor);
+      if (req.method === "GET" && req.path === "/") queue.onboard(req.scope);
+    } else if (req.method === "GET" && req.path === "/") {
+      return res.json({
+        mode: "unlinked",
+        cases: [],
+        canConnect: true,
+        cost,
+        feed: { state: "disconnected" },
+      });
+    } else throw new TmsError(404);
     next();
   });
   app.get("/api/desk", async (req, res) => {
+    const linked = !!session(req);
+    const feed = key
+      ? service.feed
+      : linked
+        ? { state: "connected" }
+        : queue.feed;
+    const revision = digest(
+      req.scope + (service.versions.get(req.scope) || "initial"),
+    );
+    if (req.query.since === revision)
+      return res.json({ unchanged: true, feed, revision });
     const cases = service.store.all(req.scope).map(summary);
     res.json({
+      revision,
       cases,
       cost,
-      mode: key ? "live" : session(req) ? "sandbox" : "demo",
-      canConnect: enableEval && !key && !opsToken,
-      feed: key ? service.feed : { state: "simulated" },
+      mode: key ? "live" : linked ? "sandbox" : "assigned",
+      canConnect: !key && !opsToken,
+      feed,
+    });
+  });
+  app.get("/api/desk/:id/verify", async (req, res) => {
+    const c = service.store.get(req.params.id);
+    if (!c?.key || c.scope !== req.scope) throw new TmsError(404);
+    const r = await service.client(c.key).shipment(c.event.awb);
+    if (r.awb !== c.event.awb) throw new TmsError(503);
+    const payment = r.payment_mode;
+    const next = r.next_attempt;
+    const events = (r.timeline || []).map(({ event, at }) => ({ event, at }));
+    res.json({
+      status: r.status,
+      payment,
+      next: next && { date: next.date, slot: next.slot },
+      events,
+      checked: Date.now(),
     });
   });
   app.get("/api/desk/:id", (req, res) => {
@@ -228,22 +275,13 @@ export function createApp(
   app.post("/api/desk", async (req, res) => {
     const { reason, lang } = req.body ?? {};
     if (
-      !req.scope.startsWith("demo:") ||
+      !queue ||
+      !req.scope.startsWith("desk:") ||
       !reasons.includes(reason) ||
-      !["en", "hi", "hinglish", "ta"].includes(lang)
+      !["en", "hi", "ta", "hinglish", null].includes(lang)
     )
       throw new TmsError(400);
-    const c = service.example(req.scope, reason, lang);
-    if (req.body.dropAck === true) {
-      c.dropAck = true;
-      c.bookings = [];
-      service.save(c);
-    }
-    if (req.body.voiceDemo === true) {
-      await service.change(c.scope, c.id, "advance");
-      return res.json(detail((await service.change(c.scope, c.id, "call")).c));
-    }
-    res.json(detail(c));
+    res.json(detail(queue.take(req.scope, reason, lang)));
   });
   app.post("/api/desk/:id", async (req, res) => {
     const { op, text } = req.body ?? {};
@@ -254,7 +292,7 @@ export function createApp(
         "send",
         "customer",
         "close",
-        "advance",
+        "remind",
         "call",
         "voice",
       ].includes(op) ||
@@ -274,13 +312,15 @@ export function createApp(
       : 503;
     res.status(status).json({
       error:
+        (err instanceof TmsError && err.hint) ||
         {
           400: "Invalid request",
           401: "Authentication required",
           404: "No matching open shipment or conversation",
           409: "Action unavailable or blocked by safety policy",
           410: "Contact opted out",
-        }[status] || "Unable to complete this request",
+        }[status] ||
+        "Unable to complete this request",
     });
   });
   return app;

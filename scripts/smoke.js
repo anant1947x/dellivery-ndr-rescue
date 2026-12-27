@@ -2,7 +2,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { Tms } from "../server/tms.js";
-import { nextDate } from "../server/demo.js";
+import { nextDate } from "../agent/schedule.js";
 import assert from "node:assert/strict";
 
 const base = process.env.BASE_URL || "http://127.0.0.1:3000";

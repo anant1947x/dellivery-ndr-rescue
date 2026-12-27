@@ -1,6 +1,6 @@
 import { phoneProvider } from "./phone.js";
 import { tick } from "../agent/flow.js";
-import { example } from "./demo.js";
+import { DispatchQueue } from "./queue.js";
 import { Store } from "./store.js";
 import { Service } from "./service.js";
 import { createApp } from "./app.js";
@@ -12,7 +12,16 @@ const service = new Service(store, {
   reminder: Number(env.REMINDER_MINUTES || 30) * 60000,
   handoff: Number(env.HANDOFF_MINUTES || 30) * 60000,
 });
+const queue =
+  !key && env.DESK_TMS_KEY
+    ? new DispatchQueue(service, env.DESK_TMS_KEY)
+    : null;
+if (queue) {
+  queue.refresh();
+  setInterval(() => queue.refresh(), 300000).unref();
+}
 const app = createApp(service, {
+  queue,
   enableEval: env.ENABLE_EVAL === "true",
   key,
   opsToken: env.OPS_TOKEN,
@@ -34,7 +43,12 @@ if (
   env.VOICE_TEST_TO &&
   service.phone?.allowed(env.VOICE_TEST_TO)
 ) {
-  const fixture = example(1, Date.now(), "COD_NOT_READY", "en");
+  const fixture = {
+    reason_code: "COD_NOT_READY",
+    brand: "Relay",
+    customer: { preferred_language: "en" },
+    awb: "VOICE-CHECK",
+  };
   fixture.customer.phone = env.VOICE_TEST_TO;
   fixture.ndr_id = "smoke-" + env.VOICE_TEST_RUN;
   try {

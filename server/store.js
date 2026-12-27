@@ -96,7 +96,9 @@ export class Store {
   }
   due(now) {
     return this.db
-      .prepare("SELECT id FROM cases WHERE due<=? ORDER BY due LIMIT 250")
+      .prepare(
+        "SELECT id FROM cases WHERE due<=? AND scope NOT LIKE 'demo:%' ORDER BY due LIMIT 250",
+      )
       .all(now);
   }
   save(c, due) {

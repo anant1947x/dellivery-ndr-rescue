@@ -73,18 +73,18 @@ const copy = {
   ],
 };
 export const inCall = (c) => ["ringing", "connected"].includes(c.voice?.state);
-export function eligible(c) {
+export function eligible(c, manual = false) {
   return (
     c.status === "active" &&
-    !!c.reminded &&
+    (manual || !!c.reminded) &&
     !c.responded &&
     !c.suppressed &&
     !c.pending &&
     !c.voice
   );
 }
-export function makeCall(c, now, channel) {
-  if (!eligible(c)) return false;
+export function makeCall(c, now, channel, manual = false) {
+  if (!eligible(c, manual)) return false;
   c.voice = {
     channel,
     id: randomUUID(),

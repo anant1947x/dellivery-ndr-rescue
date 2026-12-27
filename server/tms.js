@@ -4,9 +4,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 const origin = "https://d2fx6o52qv8n2b.cloudfront.net/v1";
 export const digest = (s) => createHash("sha256").update(s).digest("hex");
 export class TmsError extends Error {
-  constructor(status) {
+  constructor(status, hint) {
     super("Transport system request failed");
     this.status = status;
+    this.hint = hint;
   }
 }
 

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { DispatchQueue } from "../server/queue.js";
+import { example } from "./shipments.js";
 import { Store } from "../server/store.js";
 import { Service } from "../server/service.js";
 import { createApp } from "../server/app.js";
@@ -9,8 +11,21 @@ const now = Date.parse("2026-12-21T09:00:00Z");
 async function fixture(t, enableEval = true) {
   const store = new Store(":memory:");
   const writes = [];
+  const events = Array.from({ length: 65 }, (_, i) => example(i, now));
   const client = (key) => ({
     id: digest(key),
+    async *pages() {
+      yield events;
+    },
+    async shipment(awb) {
+      return {
+        awb,
+        status: "NDR",
+        address: { line1: "sensitive" },
+        payment_mode: "COD",
+        timeline: [{ event: "DELIVERY_FAILED", detail: "redacted" }],
+      };
+    },
     async lookup(awb) {
       return {
         awb,
@@ -25,7 +40,9 @@ async function fixture(t, enableEval = true) {
     },
   });
   const svc = new Service(store, { client, clock: () => now });
-  const server = createApp(svc, { enableEval }).listen(0, "127.0.0.1");
+  const queue = new DispatchQueue(svc, "desk-only", 0);
+  await queue.refresh();
+  const server = createApp(svc, { enableEval, queue }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {
     server.close();
@@ -46,7 +63,7 @@ async function fixture(t, enableEval = true) {
       json: await r.json(),
     };
   };
-  return { api, writes, store };
+  return { api, writes, store, queue };
 }
 const start = { awb: "DLV1", tms_api_key: "secret-credential" };
 const path = "eval/conversations";
@@ -85,7 +102,7 @@ test("suppression extends across incidents for same tenant and phone", async (t)
   assert.equal((await api(path, { ...start, awb: "DLV2" })).status, 410);
   assert.equal(writes[0][1], "opt_out");
 });
-test("two demo visitors cannot control one another’s threads", async (t) => {
+test("two browser sessions cannot control one another’s threads", async (t) => {
   const { api } = await fixture(t);
   const { cookie, json } = await api("desk");
   const p = "desk/" + json.cases[0].id;
@@ -98,21 +115,20 @@ test("two demo visitors cannot control one another’s threads", async (t) => {
     "operator",
   );
 });
-test("demo failure drill runs the retry path with one logical mutation", async (t) => {
-  const { api } = await fixture(t);
+test("assigned shipment forwards exactly one confirmed write to its TMS client", async (t) => {
+  const { api, writes } = await fixture(t);
   const { cookie, json } = await api("desk", {
     reason: "CUSTOMER_NOT_REACHABLE",
     lang: "en",
-    dropAck: true,
   });
   const p = "desk/" + json.id;
   await api(p, { op: "customer", text: "tomorrow morning" }, cookie);
   const result = await api(p, { op: "customer", text: "yes" }, cookie);
-  assert.equal(result.json.writes, 1);
-  assert.equal(result.json.attempts, 2);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][0], json.awb);
   assert.equal(result.json.outcome, "reattempt");
 });
-test("sandbox desk requires the key, cannot leak into demo, disconnect revokes the session", async (t) => {
+test("sandbox desk requires the key, cannot leak into the public desk, disconnect revokes the session", async (t) => {
   const { api } = await fixture(t);
   const { cookie, json } = await api("sandbox", start);
   const p = "desk/" + json.id;
@@ -121,19 +137,48 @@ test("sandbox desk requires the key, cannot leak into demo, disconnect revokes t
   const list = await api("desk", null, cookie);
   assert.equal(list.json.mode, "sandbox");
   assert.equal(list.json.cases.length, 1);
-  assert.equal((await api(p, { op: "advance" }, cookie)).status, 409);
+  assert.equal((await api(p, { op: "remind" }, cookie)).status, 409);
   assert.equal((await api(p, null, cookie)).status, 200);
   await api("sandbox/disconnect", {}, cookie);
   assert.equal((await api(p, null, cookie)).status, 404);
 });
-test("skip wait demonstrates a single nudge then human ownership", async (t) => {
+test("a reminder can be sent once before explicit takeover", async (t) => {
   const { api } = await fixture(t);
   const { cookie, json } = await api("desk", {
     reason: "ADDRESS_ISSUE",
     lang: "en",
   });
-  const skip = () => api("desk/" + json.id, { op: "advance" }, cookie);
+  const skip = () => api("desk/" + json.id, { op: "remind" }, cookie);
   assert.equal((await skip()).json.reminded, true);
-  assert.equal((await skip()).json.status, "human");
   assert.equal((await skip()).status, 409);
+  assert.equal(
+    (await api("desk/" + json.id, { op: "take" }, cookie)).json.status,
+    "human",
+  );
+  assert.equal((await skip()).status, 409);
+});
+test("assignments survive duplicate scans without exposing another browser’s cases", async (t) => {
+  const { api, queue } = await fixture(t);
+  const a = await api("desk");
+  assert.equal(a.json.cases.length, 5);
+  const same = await api("desk?since=" + a.json.revision, null, a.cookie);
+  assert.equal(same.json.unchanged, true);
+  assert.equal(same.json.cases, undefined);
+  await queue.refresh();
+  const b = await api("desk");
+  assert.equal(b.json.feed.count, 55);
+  const ids = new Set(a.json.cases.map((x) => x.awb));
+  assert.ok(b.json.cases.every((x) => !ids.has(x.awb)));
+  assert.ok(!JSON.stringify(b.json).includes("desk-only"));
+});
+test("checking a shipment reads courier state only for the assigned browser and removes private fields", async (t) => {
+  const { api } = await fixture(t);
+  const a = await api("desk");
+  const url = "desk/" + a.json.cases[0].id + "/verify";
+  assert.equal((await api(url)).status, 404);
+  const { json } = await api(url, null, a.cookie);
+  assert.equal(json.status, "NDR");
+  assert.equal(json.events[0].event, "DELIVERY_FAILED");
+  assert.equal(json.events[0].detail, undefined);
+  assert.equal(json.address, undefined);
 });

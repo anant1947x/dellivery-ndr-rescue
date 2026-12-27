@@ -7,7 +7,7 @@ import { Service } from "../server/service.js";
 import { phoneProvider } from "../server/phone.js";
 import { createApp } from "../server/app.js";
 import { voiceView } from "../agent/voice.js";
-import { example } from "../server/demo.js";
+import { example } from "./shipments.js";
 const to = "+12025550113";
 const env = {
   VOICE_ENABLED: "true",
@@ -43,6 +43,7 @@ async function fixture(
   t.after(() => store.close());
   const client = () => ({
     id: "fixture",
+    check: async (pin) => pin === "400013",
     write: async (...args) => writes.push(args),
   });
   const service = new Service(store, {
@@ -54,8 +55,8 @@ async function fixture(
   });
   const e = example(0, now, reason, lang);
   e.customer.phone = destination;
-  const scope = live ? "live:tenant" : "demo:tester";
-  const { id } = service.open(scope, e, live ? "test" : null);
+  const scope = live ? "live:tenant" : "desk:tester";
+  const { id } = service.open(scope, e, "test");
   const get = () => store.get(id);
   const op = async (type, text) =>
     (await service.change(scope, id, type, text)).c;

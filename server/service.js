@@ -9,8 +9,18 @@ import {
 } from "../agent/flow.js";
 import { inCall, eligible, makeCall, finish, respond } from "../agent/voice.js";
 import { normalizeNumber } from "./phone.js";
-import { transportFor, seed, example } from "./demo.js";
+import { randomUUID } from "node:crypto";
 
+export function contactId(scope, event) {
+  const number = normalizeNumber(event.customer.phone);
+  return digest(
+    scope.replace(/^live:/, "eval:") +
+      ":" +
+      (number?.replace(/^\+91(?=[6-9]\d{9}$)/, "") ||
+        event.customer.phone ||
+        event.ndr_id),
+  );
+}
 export class Service {
   constructor(
     store,
@@ -23,6 +33,7 @@ export class Service {
     } = {},
   ) {
     Object.assign(this, { store, client, clock, reminder, handoff, phone });
+    this.versions = new Map();
     this.locks = new Map();
     this.feed = { state: "idle", count: 0 };
   }
@@ -47,30 +58,23 @@ export class Service {
             : c.created + this.reminder
           : null;
     this.store.save(c, due);
+    this.versions.set(c.scope, randomUUID());
   };
-  open(scope, event, key) {
+  open(scope, event, key, identity) {
     const old = this.store.byIncident(scope, event.ndr_id);
     if (old) {
       if (!old.suppressed && this.store.silenced(old.contact))
         throw new TmsError(410);
       return old;
     }
-    // Preserve the pilot's ten-digit IDs across domestic and international formats.
-    const number = normalizeNumber(event.customer.phone);
-    const contact = digest(
-      scope.replace(/^live:/, "eval:") +
-        ":" +
-        (number?.replace(/^\+91(?=[6-9]\d{9}$)/, "") ||
-          event.customer.phone ||
-          event.ndr_id),
-    );
+    const contact = identity || contactId(scope, event);
     if (this.store.silenced(contact)) throw new TmsError(410);
     const c = begin(event, this.clock());
     if (
       scope.startsWith("live:") &&
       this.phone?.allowed(event.customer.phone)
     ) {
-      c.destination = number;
+      c.destination = normalizeNumber(event.customer.phone);
     }
     delete event.customer.phone;
     Object.assign(c, { scope, contact, key });
@@ -82,28 +86,18 @@ export class Service {
     const event = await api.lookup(awb);
     return this.open("eval:" + api.id, event, key);
   }
-  async demo(scope) {
-    await this.lock(scope, async () => {
-      if (
-        !this.store.db
-          .prepare("SELECT 1 FROM cases WHERE scope=? LIMIT 1")
-          .get(scope)
-      )
-        await seed(scope, this.save, this.clock());
-    });
+  transport(c) {
+    if (c.key) return this.client(c.key);
+    if (c.scope === "live:phone-test")
+      return {
+        id: "call-check",
+        write: async () => {
+          throw new TmsError(422);
+        },
+      };
+    throw new TmsError(409);
   }
-  example(scope, reason, lang) {
-    return this.open(
-      scope,
-      example(
-        100 + Math.floor(Math.random() * 5000),
-        this.clock(),
-        reason,
-        lang,
-      ),
-    );
-  }
-  async launch(c, now, channel) {
+  async launch(c, now, channel, manual = false) {
     if (channel === "phone") {
       const since = now - 86400000;
       if (
@@ -118,7 +112,7 @@ export class Service {
         return;
       }
     }
-    if (!makeCall(c, now, channel)) throw new TmsError(409);
+    if (!makeCall(c, now, channel, manual)) throw new TmsError(409);
     // Persist before the provider call. An ambiguous dial result must never redial.
     this.save(c);
     if (channel === "phone") {
@@ -183,7 +177,7 @@ export class Service {
           now,
           save: this.save,
           onStop: this.stopRelated,
-          api: c.key ? this.client(c.key) : transportFor(c, now),
+          api: this.transport(c),
         });
       this.save(c);
       return c;
@@ -213,13 +207,16 @@ export class Service {
         now,
         save: this.save,
         onStop: this.stopRelated,
-        api: c.key ? this.client(c.key) : transportFor(c, now),
+        api: this.transport(c),
       };
       if (this.store.silenced(c.contact) && !c.suppressed) {
         await this.suppress(c, now);
       }
-      if (op === "call" && c.scope.startsWith("demo:")) {
-        await this.launch(c, now, "browser");
+      if (
+        op === "call" &&
+        (c.scope.startsWith("desk:") || c.scope.startsWith("eval:"))
+      ) {
+        await this.launch(c, now, "browser", true);
       } else if (op === "voice") {
         if (c.voice?.channel !== "browser" || !inCall(c))
           throw new TmsError(409);
@@ -234,13 +231,14 @@ export class Service {
           throw new TmsError(400);
         await respond(c, text, ctx);
       } else if (
-        op === "advance" &&
-        !inCall(c) &&
-        c.scope.startsWith("demo:") &&
+        op === "remind" &&
+        !c.reminded &&
+        !c.voice &&
+        c.scope.startsWith("desk:") &&
         c.status === "active" &&
         !c.responded
       ) {
-        tick(c, now, 0, 0);
+        tick(c, now, 0, this.handoff);
       } else if (op === "worker") {
         if (
           c.pending &&
@@ -258,12 +256,12 @@ export class Service {
         } else if (
           eligible(c) &&
           now >= c.reminded + this.handoff &&
-          (c.scope.startsWith("demo:") || this.phone?.allowed(c.destination))
+          (c.scope.startsWith("desk:") || this.phone?.allowed(c.destination))
         ) {
           await this.launch(
             c,
             now,
-            c.scope.startsWith("demo:") ? "browser" : "phone",
+            c.scope.startsWith("desk:") ? "browser" : "phone",
           );
         } else tick(c, now, this.reminder, this.handoff);
       } else {
@@ -281,7 +279,8 @@ export class Service {
     try {
       for (const { id } of this.store.due(this.clock())) {
         const c = this.store.get(id);
-        if (c) await this.change(c.scope, id, "worker");
+        if (c && (c.key || c.scope === "live:phone-test"))
+          await this.change(c.scope, id, "worker");
       }
     } finally {
       this.working = false;

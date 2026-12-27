@@ -132,3 +132,7 @@ export function schedule(text, now) {
     ambiguous: slots.size > 1 || uncertain,
   };
 }
+
+export function nextDate(now) {
+  return [1, 2, 3].map((i) => istDate(now, i)).find((d) => validDate(d, now));
+}
